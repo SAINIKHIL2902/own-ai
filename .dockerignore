@@ -16,12 +16,11 @@ htmlcov/
 .gemini/
 *.zip
 
-# Local Data & SQLite runtime (mounted as volume instead)
-data/user.db*
-data/events/*.json
-data/exports/*.jsonl
-data/cloud_sync_staging/*.json
-data/postgres_sync_state.json
+# Local configuration, state, and downloaded models
+.env
+.env.*
+data/
+models/
 
 # IDE & OS
 .DS_Store

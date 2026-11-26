@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # Multi-stage or clean Python runtime for Personal Local AI
 FROM python:3.11-slim
 
@@ -15,12 +16,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install Python dependencies first for optimal Docker layer caching
 COPY backend/requirements.txt /app/backend/requirements.txt
-RUN pip install --no-cache-dir --upgrade pip && \
+RUN --mount=type=secret,id=pip_ca \
+    if [ -s /run/secrets/pip_ca ]; then export PIP_CERT=/run/secrets/pip_ca; fi && \
+    pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r /app/backend/requirements.txt
 
 # Copy backend application source and static frontend assets
 COPY backend/app /app/backend/app
 COPY frontend /app/frontend
+COPY scripts/train_gpu.py /app/scripts/train_gpu.py
 
 # Create local data directories for SQLite, Kafka spools, and export artifacts
 RUN mkdir -p /app/data/events \
