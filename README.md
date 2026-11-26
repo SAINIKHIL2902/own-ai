@@ -293,20 +293,6 @@ http://localhost:8000
 
 ---
 
-
-## Publishing the application image
-
-The **Publish application image** GitHub Actions workflow builds the root `Dockerfile`
-for Linux amd64 and arm64 on pushes to `main`. It uses the repository's
-`DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` Actions secrets to publish to
-`docker.io/dockerhub8790974548/own-ai`. The workflow summary displays the full
-`sha-<commit>-<run-id>-<attempt>` image reference.
-
-To promote a build, copy that reference into `release.env` in the
-[own-ai-deploy repository](https://github.com/SAINIKHIL2902/own-ai-deploy).
-Changes to the deployment repository select releases for Docker Compose and
-Kubernetes. The root Compose file and Kafka stack here support local development.
-
 ## Testing & Verification
 
 ### 1. Automated Test Suite (96 Tests)
