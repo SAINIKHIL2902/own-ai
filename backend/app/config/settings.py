@@ -49,10 +49,10 @@ class Settings(BaseSettings):
     # Phase 5 - Cloud GPU & Google Drive Sync
     GOOGLE_DRIVE_SYNC_DIR: str = "data/google_drive_sync"
 
-    # Cloud PostgreSQL / Supabase Sync (15-Day Cadence & 60-Day Training)
-    POSTGRES_CLOUD_URL: str | None = None
-    SUPABASE_URL: str | None = None
-    SUPABASE_KEY: str | None = None
+    # Google Cloud Storage (GCS) Sync (15-Day Cadence & 60-Day Training)
+    GCS_BUCKET_NAME: str | None = None
+    GCS_PREFIX: str = "own-ai"
+    GOOGLE_APPLICATION_CREDENTIALS: str | None = None
     CLOUD_SYNC_INTERVAL_DAYS: int = 15
     CLOUD_TRAIN_INTERVAL_DAYS: int = 60
     CLOUD_SYNC_USER_ID: str = "local_user"

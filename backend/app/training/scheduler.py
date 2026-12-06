@@ -63,7 +63,7 @@ class CloudSyncScheduler:
         
         # 1. 15-day sync check
         if status.get("sync_due", False):
-            logger.info("15-day sync milestone reached. Automatically syncing delta to Supabase...")
+            logger.info("15-day sync milestone reached. Automatically syncing delta to GCS...")
             result = await training_service.sync_cloud_delta(user_id=self.user_id, force=False)
             logger.info(
                 f"Automatic 15-day sync completed: batch_id={result.get('batch_id')}, "

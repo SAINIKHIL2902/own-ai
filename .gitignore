@@ -45,6 +45,7 @@ data/google_drive_sync/**
 data/cloud_sync_staging/**
 !data/cloud_sync_staging/
 !data/cloud_sync_staging/.gitkeep
+data/gcs_sync_state.json
 data/postgres_sync_state.json
 data/*.json
 

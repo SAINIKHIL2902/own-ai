@@ -249,52 +249,24 @@ class SkillBulkUploadRequest(BaseModel):
     default_category: str = "General"
 
 
-async def sync_skills_to_supabase(user_id: str = "local_user") -> Tuple[bool, str]:
-    """Syncs the current list of skills directly to Supabase user_profiles table."""
-    supabase_url = getattr(settings, "SUPABASE_URL", "")
-    supabase_key = getattr(settings, "SUPABASE_KEY", "")
-    if not supabase_url or not supabase_key:
-        return False, "Supabase credentials not configured"
-
-    import httpx
-    base_url = supabase_url.rstrip("/")
+async def sync_skills_to_gcs(user_id: str = "local_user") -> Tuple[bool, str]:
+    """Syncs the current list of skills directly to Google Cloud Storage (GCS)."""
+    from app.training.gcs_sync import gcs_sync
     skills = profile_repo.get_all_skills()
-    headers = {
-        "apikey": supabase_key,
-        "Authorization": f"Bearer {supabase_key}",
-        "Content-Type": "application/json",
-        "Prefer": "resolution=merge-duplicates",
-    }
-    payload = {
-        "user_id": user_id,
-        "skills": skills,
-        "last_synced_at": datetime.now(timezone.utc).isoformat(),
-    }
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            res = await client.post(
-                f"{base_url}/rest/v1/user_profiles",
-                json=payload,
-                headers=headers,
-            )
-            if res.status_code in (200, 201, 204):
-                return True, "Synced to Supabase"
-            return False, f"Supabase status: {res.status_code}"
-    except Exception as e:
-        return False, str(e)
+    return await gcs_sync.upload_skills(user_id=user_id, skills=skills)
 
 
 @app.get("/api/skills", summary="Get User Skills")
 async def get_user_skills():
     """Retrieve all skills from local SQLite database."""
+    from app.training.gcs_sync import gcs_sync
     skills = profile_repo.get_all_skills()
-    supabase_configured = bool(getattr(settings, "SUPABASE_URL", "") and getattr(settings, "SUPABASE_KEY", ""))
-    return {"skills": skills, "count": len(skills), "cloud_configured": supabase_configured}
+    return {"skills": skills, "count": len(skills), "cloud_configured": gcs_sync.is_configured}
 
 
 @app.post("/api/skills", summary="Add or Update Skill")
 async def add_or_update_skill(req: SkillCreateRequest):
-    """Add or update a skill in SQLite and sync to Supabase."""
+    """Add or update a skill in SQLite and sync to GCS."""
     from app.storage.models import SkillRecord
     record = SkillRecord(
         skill_name=req.skill_name.strip(),
@@ -303,7 +275,7 @@ async def add_or_update_skill(req: SkillCreateRequest):
         years_experience=req.years_experience,
     )
     profile_repo.upsert_skill(record)
-    cloud_synced, cloud_msg = await sync_skills_to_supabase()
+    cloud_synced, cloud_msg = await sync_skills_to_gcs()
     return {
         "success": True,
         "skill": profile_repo.get_skill(req.skill_name),
@@ -328,7 +300,7 @@ async def upload_skills_batch(req: SkillBulkUploadRequest):
                 "years_experience": 0.0,
             })
     count = profile_repo.bulk_upsert_skills(items_to_insert)
-    cloud_synced, cloud_msg = await sync_skills_to_supabase()
+    cloud_synced, cloud_msg = await sync_skills_to_gcs()
     return {
         "success": True,
         "imported_count": count,
@@ -342,7 +314,7 @@ async def upload_skills_batch(req: SkillBulkUploadRequest):
 async def delete_user_skill(skill_name: str):
     """Delete a skill from SQLite database and update cloud profile."""
     deleted = profile_repo.delete_skill(skill_name)
-    cloud_synced, cloud_msg = await sync_skills_to_supabase()
+    cloud_synced, cloud_msg = await sync_skills_to_gcs()
     return {
         "success": deleted,
         "skill_name": skill_name,
@@ -353,8 +325,8 @@ async def delete_user_skill(skill_name: str):
 
 @app.post("/api/skills/sync-cloud", summary="Manual Push Skills to Cloud")
 async def trigger_skills_cloud_sync():
-    """Immediately synchronizes local SQLite skills to Supabase."""
-    cloud_synced, cloud_msg = await sync_skills_to_supabase()
+    """Immediately synchronizes local SQLite skills to Google Cloud Storage (GCS)."""
+    cloud_synced, cloud_msg = await sync_skills_to_gcs()
     return {"cloud_synced": cloud_synced, "message": cloud_msg, "skills_count": len(profile_repo.get_all_skills())}
 
 

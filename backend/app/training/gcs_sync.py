@@ -1,19 +1,19 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
 import json
 import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
-import uuid
 
 from app.config.settings import PROJECT_ROOT, settings
 from app.memory.service import memory_service
 from app.storage.repositories import profile_repo, raw_repo
-from app.training.sanitizer import TrainingSanitizer, training_sanitizer
+from app.training.sanitizer import training_sanitizer
 from app.training.unit_builder import unified_unit_builder
 
 logger = logging.getLogger(__name__)
 
-SYNC_STATE_PATH = PROJECT_ROOT / "data" / "postgres_sync_state.json"
+SYNC_STATE_PATH = PROJECT_ROOT / "data" / "gcs_sync_state.json"
 CLOUD_STAGING_DIR = PROJECT_ROOT / "data" / "cloud_sync_staging"
 
 
@@ -25,24 +25,26 @@ def _iso_now() -> str:
     return _now_utc().isoformat()
 
 
-class PostgresSyncManager:
+class GCSSyncManager:
     """
     Orchestrates the 15-day delta synchronization of sanitized user profile,
-    skills, interests, recommendations, and chat turns to online PostgreSQL,
+    skills, interests, preferences, memories, and chat turns to Google Cloud Storage (GCS),
     and manages the 60-day cumulative model training milestone.
     """
 
     def __init__(
         self,
-        cloud_url: Optional[str] = None,
+        bucket_name: Optional[str] = None,
+        prefix: Optional[str] = None,
+        credentials_path: Optional[str] = None,
         sync_interval_days: Optional[int] = None,
         train_interval_days: Optional[int] = None,
         state_file: Optional[Path] = None,
         staging_dir: Optional[Path] = None,
     ):
-        self.cloud_url = cloud_url or settings.POSTGRES_CLOUD_URL
-        self.supabase_url = getattr(settings, "SUPABASE_URL", "") or ""
-        self.supabase_key = getattr(settings, "SUPABASE_KEY", "") or ""
+        self.bucket_name = bucket_name if bucket_name is not None else (getattr(settings, "GCS_BUCKET_NAME", None) or "")
+        self.prefix = (prefix if prefix is not None else getattr(settings, "GCS_PREFIX", "own-ai")).strip("/")
+        self.credentials_path = credentials_path if credentials_path is not None else getattr(settings, "GOOGLE_APPLICATION_CREDENTIALS", None)
         self.sync_interval_days = sync_interval_days or settings.CLOUD_SYNC_INTERVAL_DAYS
         self.train_interval_days = train_interval_days or settings.CLOUD_TRAIN_INTERVAL_DAYS
         self.state_file = state_file or SYNC_STATE_PATH
@@ -51,6 +53,27 @@ class PostgresSyncManager:
 
         self.staging_dir.mkdir(parents=True, exist_ok=True)
         self.state_file.parent.mkdir(parents=True, exist_ok=True)
+
+    @property
+    def is_configured(self) -> bool:
+        return bool(self.bucket_name)
+
+    def _get_gcs_client(self):
+        from google.cloud import storage
+
+        if self.credentials_path:
+            return storage.Client.from_service_account_json(self.credentials_path)
+        return storage.Client()
+
+    def _upload_json_blob_sync(self, blob_path: str, data: Dict[str, Any]) -> str:
+        client = self._get_gcs_client()
+        bucket = client.bucket(self.bucket_name)
+        blob = bucket.blob(blob_path)
+        blob.upload_from_string(
+            json.dumps(data, indent=2),
+            content_type="application/json",
+        )
+        return f"gs://{self.bucket_name}/{blob_path}"
 
     def load_state(self) -> Dict[str, Any]:
         """Loads local sync state watermark."""
@@ -108,7 +131,6 @@ class PostgresSyncManager:
         last_train = state.get("last_training_at")
         if not last_train:
             days_since_train = 0
-            # If 4 batches accumulated, it is due
             is_due = pending_count >= 4
             return is_due, days_since_train, pending_count
 
@@ -123,11 +145,10 @@ class PostgresSyncManager:
         since_iso: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        Gathers user profile (skills, interests, recommendations), active memories,
+        Gathers user profile (skills, interests, preferences, styles), active memories,
         and recent chat interactions, running all content through the privacy sanitizer
         to redact API keys, passwords, and sensitive information before cloud delivery.
         """
-        # 1. Profile snapshot
         full_profile = profile_repo.get_full_profile()
         interests = full_profile.get("interests", [])
         preferences = full_profile.get("preferences", [])
@@ -147,7 +168,6 @@ class PostgresSyncManager:
             for p in preferences
         ]
 
-        # 2. Memories
         memories = memory_service.repo.get_active_memories(user_id=user_id)
         clean_memories = [
             {
@@ -160,7 +180,6 @@ class PostgresSyncManager:
             for m in memories
         ]
 
-        # 3. Chat Turns since watermark
         with raw_repo.manager.get_connection() as conn:
             if since_iso:
                 rows = conn.execute(
@@ -193,7 +212,6 @@ class PostgresSyncManager:
             clean_text = self.sanitizer.sanitize_text(r["content"])
             conversations_map[cid].append({"role": r["role"], "content": clean_text})
 
-        # Pair into chat turns
         chat_turns = []
         for cid, msgs in conversations_map.items():
             for i in range(len(msgs) - 1):
@@ -217,6 +235,45 @@ class PostgresSyncManager:
             "chat_turns": chat_turns,
         }
 
+    async def upload_skills(self, user_id: str, skills: List[Dict[str, Any]]) -> Tuple[bool, str]:
+        """Uploads the user's current skills snapshot to GCS."""
+        if not self.is_configured:
+            return False, "GCS_BUCKET_NAME is not configured"
+
+        blob_path = f"{self.prefix}/profiles/{user_id}_skills.json" if self.prefix else f"profiles/{user_id}_skills.json"
+        payload = {
+            "user_id": user_id,
+            "skills": skills,
+            "last_synced_at": _iso_now(),
+        }
+        try:
+            gcs_uri = await asyncio.to_thread(self._upload_json_blob_sync, blob_path, payload)
+            return True, f"Synced to {gcs_uri}"
+        except Exception as e:
+            logger.warning(f"Failed to sync skills to GCS: {e}")
+            return False, str(e)
+
+    async def _upload_to_gcs(self, payload: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
+        """Uploads profile snapshot and delta batch JSON to Google Cloud Storage."""
+        user_id = payload["user_id"]
+        batch_id = payload["batch_id"]
+
+        profile_blob = f"{self.prefix}/profiles/{user_id}.json" if self.prefix else f"profiles/{user_id}.json"
+        batch_blob = f"{self.prefix}/batches/{user_id}/{batch_id}.json" if self.prefix else f"batches/{user_id}/{batch_id}.json"
+
+        profile_data = {
+            "user_id": user_id,
+            "skills": payload["profile"].get("skills", []),
+            "interests": payload["profile"].get("interests", []),
+            "preferences": payload["profile"].get("preferences", []),
+            "styles": payload["profile"].get("styles", []),
+            "last_synced_at": payload["gathered_at"],
+        }
+
+        await asyncio.to_thread(self._upload_json_blob_sync, profile_blob, profile_data)
+        gcs_uri = await asyncio.to_thread(self._upload_json_blob_sync, batch_blob, payload)
+        return True, gcs_uri
+
     async def sync_15_day_batch(
         self,
         user_id: str = "local_user",
@@ -226,7 +283,7 @@ class PostgresSyncManager:
         Executes the 15-day synchronization cycle:
         1. Verifies if 15 days have passed (or force=True).
         2. Gathers and sanitizes all delta interactions and profile updates.
-        3. Pushes to online PostgreSQL (or stages locally if offline).
+        3. Pushes to Google Cloud Storage (or stages locally if offline/unconfigured).
         4. Advances local watermark and checks 60-day training readiness.
         """
         is_due, days_elapsed, next_due = self.is_15_day_sync_due(user_id)
@@ -245,32 +302,23 @@ class PostgresSyncManager:
         timestamp_str = _now_utc().strftime("%Y%m%d_%H%M%S")
         batch_id = f"batch_v_{timestamp_str}"
 
-        # 1. Gather & Sanitize
         delta_payload = self.gather_and_sanitize_delta(user_id=user_id, since_iso=since_timestamp)
         delta_payload["batch_id"] = batch_id
 
-        # 2. Upload to PostgreSQL or Stage Locally
         uploaded_to_cloud = False
+        gcs_uri = None
         cloud_error = None
 
-        if self.supabase_url and self.supabase_key:
+        if self.is_configured:
             try:
-                uploaded_to_cloud = await self._upload_to_supabase_rest(delta_payload)
+                uploaded_to_cloud, gcs_uri = await self._upload_to_gcs(delta_payload)
             except Exception as e:
                 cloud_error = str(e)
-                logger.warning(f"Failed to push to Supabase REST: {e}. Staging payload locally.")
-        elif self.cloud_url:
-            try:
-                uploaded_to_cloud = await self._upload_to_postgres(delta_payload)
-            except Exception as e:
-                cloud_error = str(e)
-                logger.warning(f"Failed to push to online PostgreSQL: {e}. Staging payload locally.")
+                logger.warning(f"Failed to push to GCS: {e}. Staging payload locally.")
 
-        # Always maintain a private local staging copy inside project
         staging_file = self.staging_dir / f"{batch_id}.json"
         staging_file.write_text(json.dumps(delta_payload, indent=2), encoding="utf-8")
 
-        # 3. Update local state
         new_batch_record = {
             "batch_id": batch_id,
             "synced_at": _iso_now(),
@@ -278,6 +326,7 @@ class PostgresSyncManager:
             "memories_count": len(delta_payload["memories"]),
             "interests_count": len(delta_payload["profile"]["interests"]),
             "uploaded_to_cloud": uploaded_to_cloud,
+            "gcs_uri": gcs_uri,
             "used_in_training": False,
             "staging_path": str(staging_file),
         }
@@ -287,7 +336,6 @@ class PostgresSyncManager:
         state.setdefault("batches", []).append(new_batch_record)
         self.save_state(state)
 
-        # 4. Check 60-day training readiness
         train_due, days_since_train, pending_batches = self.is_60_day_training_due(user_id)
 
         return {
@@ -296,6 +344,7 @@ class PostgresSyncManager:
             "batch_id": batch_id,
             "synced_at": new_batch_record["synced_at"],
             "uploaded_to_cloud": uploaded_to_cloud,
+            "gcs_uri": gcs_uri,
             "cloud_error": cloud_error,
             "stats": {
                 "chat_turns": new_batch_record["chat_turns_count"],
@@ -308,135 +357,8 @@ class PostgresSyncManager:
                 "pending_batches_count": pending_batches,
                 "readiness_percentage": min(100.0, (pending_batches / 4.0) * 100.0),
             },
+            "message": f"Successfully gathered and {'uploaded to GCS' if uploaded_to_cloud else 'staged locally'} batch {batch_id}.",
         }
-
-    async def _upload_to_postgres(self, payload: Dict[str, Any]) -> bool:
-        """
-        Transmits sanitized payload to PostgreSQL using connection URL.
-        Creates destination tables if not already present.
-        """
-        # Supports modern asyncpg or psycopg driver if installed
-        try:
-            import asyncpg
-            conn = await asyncpg.connect(self.cloud_url)
-            try:
-                # Schema bootstrap
-                await conn.execute("""
-                    CREATE TABLE IF NOT EXISTS user_profiles (
-                        user_id VARCHAR(64) PRIMARY KEY,
-                        skills JSONB NOT NULL DEFAULT '{}',
-                        interests JSONB NOT NULL DEFAULT '[]',
-                        recommendations JSONB NOT NULL DEFAULT '[]',
-                        last_synced_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-                    );
-                    CREATE TABLE IF NOT EXISTS user_behavior_feed (
-                        id SERIAL PRIMARY KEY,
-                        user_id VARCHAR(64) NOT NULL,
-                        sync_batch_id VARCHAR(64) NOT NULL,
-                        event_type VARCHAR(32) NOT NULL,
-                        sanitized_messages JSONB NOT NULL,
-                        created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-                        used_in_training BOOLEAN DEFAULT FALSE
-                    );
-                """)
-
-                # Upsert profile
-                await conn.execute("""
-                    INSERT INTO user_profiles (user_id, skills, interests, recommendations, last_synced_at)
-                    VALUES ($1, $2::jsonb, $3::jsonb, $4::jsonb, NOW())
-                    ON CONFLICT(user_id) DO UPDATE SET
-                        skills = excluded.skills,
-                        interests = excluded.interests,
-                        recommendations = excluded.recommendations,
-                        last_synced_at = excluded.last_synced_at;
-                """,
-                    payload["user_id"],
-                    json.dumps(payload["profile"]["skills"]),
-                    json.dumps(payload["profile"]["interests"]),
-                    json.dumps(payload["profile"].get("recommendations", [])),
-                )
-
-                # Insert feed turns
-                for turn in payload.get("chat_turns", []):
-                    await conn.execute("""
-                        INSERT INTO user_behavior_feed (user_id, sync_batch_id, event_type, sanitized_messages)
-                        VALUES ($1, $2, $3, $4::jsonb);
-                    """, payload["user_id"], payload["batch_id"], "chat_interaction", json.dumps(turn["messages"]))
-
-                return True
-            finally:
-                await conn.close()
-        except ImportError:
-            logger.info("asyncpg driver not installed; staged batch locally in project.")
-            return False
-
-    async def _upload_to_supabase_rest(self, payload: Dict[str, Any]) -> bool:
-        """
-        Transmits sanitized payload directly to Supabase via its PostgREST HTTP REST API.
-        Does not require direct TCP connection to port 5432 or psycopg2/asyncpg binaries.
-        """
-        import httpx
-
-        base_url = self.supabase_url.rstrip("/")
-        headers = {
-            "apikey": self.supabase_key,
-            "Authorization": f"Bearer {self.supabase_key}",
-            "Content-Type": "application/json",
-            "Prefer": "resolution=merge-duplicates",
-        }
-
-        # 1. Upsert profile into `user_profiles`
-        profile_data = {
-            "user_id": payload["user_id"],
-            "skills": payload["profile"].get("skills", {}),
-            "interests": payload["profile"].get("interests", []),
-            "preferences": payload["profile"].get("preferences", []),
-            "styles": payload["profile"].get("styles", []),
-            "last_synced_at": payload["gathered_at"],
-        }
-
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            res_profile = await client.post(
-                f"{base_url}/rest/v1/user_profiles",
-                json=profile_data,
-                headers=headers,
-            )
-            if res_profile.status_code not in (200, 201, 204):
-                raise RuntimeError(
-                    f"Supabase user_profiles upsert failed (status {res_profile.status_code}): {res_profile.text}"
-                )
-
-            # 2. Insert batch turns into `user_behavior_feed`
-            turns = payload.get("chat_turns", [])
-            if turns:
-                feed_items = [
-                    {
-                        "user_id": payload["user_id"],
-                        "sync_batch_id": payload["batch_id"],
-                        "event_type": "chat_interaction",
-                        "sanitized_messages": turn["messages"],
-                        "used_in_training": False,
-                    }
-                    for turn in turns
-                ]
-                for i in range(0, len(feed_items), 50):
-                    chunk = feed_items[i : i + 50]
-                    res_feed = await client.post(
-                        f"{base_url}/rest/v1/user_behavior_feed",
-                        json=chunk,
-                        headers={
-                            "apikey": self.supabase_key,
-                            "Authorization": f"Bearer {self.supabase_key}",
-                            "Content-Type": "application/json",
-                            "Prefer": "return=minimal",
-                        },
-                    )
-                    if res_feed.status_code not in (200, 201, 204):
-                        raise RuntimeError(
-                            f"Supabase user_behavior_feed insert failed (status {res_feed.status_code}): {res_feed.text}"
-                        )
-
-            return True
 
     def prepare_60_day_training_unit(
         self,
@@ -460,7 +382,6 @@ class PostgresSyncManager:
         batches = state.get("batches", [])
         pending_batches = [b for b in batches if not b.get("used_in_training", False)]
 
-        # Aggregate all chat turns and memories across pending 15-day cycles
         aggregated_turns = []
         for b in pending_batches:
             spath = Path(b.get("staging_path", ""))
@@ -471,7 +392,6 @@ class PostgresSyncManager:
                 except Exception:
                     pass
 
-        # Trigger unit builder with cumulative dataset
         from app.training.models import TrainingConfig
         consent = unified_unit_builder.repo.get_consent(user_id)
         if not consent or not consent.opted_in:
@@ -485,7 +405,6 @@ class PostgresSyncManager:
         )
         version_id = res.get("version_id", f"v_60d_{_now_utc().strftime('%Y%m%d_%H%M%S')}")
 
-        # Mark processed batches as trained
         for b in batches:
             if b in pending_batches:
                 b["used_in_training"] = True
@@ -512,7 +431,8 @@ class PostgresSyncManager:
 
         return {
             "user_id": user_id,
-            "cloud_configured": bool(self.cloud_url),
+            "cloud_configured": self.is_configured,
+            "gcs_bucket": self.bucket_name or None,
             "15_day_sync": {
                 "interval_days": self.sync_interval_days,
                 "days_since_last_sync": days_since_sync,
@@ -533,4 +453,4 @@ class PostgresSyncManager:
         }
 
 
-postgres_sync = PostgresSyncManager()
+gcs_sync = GCSSyncManager()
