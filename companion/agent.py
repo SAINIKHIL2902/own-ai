@@ -4,6 +4,7 @@ Manages local Ollama on 127.0.0.1:11434, proxies browser-to-local inference,
 and handles model download, activation, old-model cleanup, and rollback.
 """
 
+import asyncio
 import json
 import logging
 import os
@@ -39,6 +40,14 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def add_private_network_access_header(request, call_next):
+    """Required by Chrome Private Network Access when a public origin calls 127.0.0.1."""
+    response = await call_next(request)
+    response.headers["Access-Control-Allow-Private-Network"] = "true"
+    return response
 
 
 class LocalChatRequest(BaseModel):
@@ -86,7 +95,14 @@ async def get_installed_models() -> tuple[bool, List[str]]:
 
 
 def ensure_ollama_started() -> bool:
-    """Starts `ollama serve` in the background if installed and not already running."""
+    """Starts `ollama serve` in the background only if not already reachable."""
+    try:
+        res = httpx.get(f"{OLLAMA_BASE_URL}/api/tags", timeout=1.5)
+        if res.status_code == 200:
+            return True
+    except Exception:
+        pass
+
     ollama_bin = shutil.which("ollama")
     if not ollama_bin:
         return False
@@ -103,6 +119,10 @@ def ensure_ollama_started() -> bool:
         return False
 
 
+def _safe_tag_filename(tag: str) -> str:
+    return tag.replace(":", "_").replace("/", "_")
+
+
 async def delete_ollama_model(tag: str) -> bool:
     if not tag:
         return False
@@ -110,9 +130,11 @@ async def delete_ollama_model(tag: str) -> bool:
         async with httpx.AsyncClient(timeout=15.0) as client:
             res = await client.request("DELETE", f"{OLLAMA_BASE_URL}/api/delete", json={"name": tag})
             if res.status_code in (200, 404):
-                old_gguf = MODELS_DIR / f"{tag.replace(':', '_')}.gguf"
-                if old_gguf.exists():
-                    old_gguf.unlink()
+                safe_name = _safe_tag_filename(tag)
+                for ext in (".gguf", ".Modelfile"):
+                    old_file = MODELS_DIR / f"{safe_name}{ext}"
+                    if old_file.exists():
+                        old_file.unlink()
                 return True
     except Exception as exc:
         logger.warning(f"Failed to delete previous model '{tag}': {exc}")
@@ -179,7 +201,7 @@ async def install_local_model(req: ModelInstallRequest):
 
     if req.gguf_url:
         MODELS_DIR.mkdir(parents=True, exist_ok=True)
-        safe_name = req.model_tag.replace(":", "_").replace("/", "_")
+        safe_name = _safe_tag_filename(req.model_tag)
         gguf_path = MODELS_DIR / f"{safe_name}.gguf"
         modelfile_path = MODELS_DIR / f"{safe_name}.Modelfile"
 
@@ -197,7 +219,12 @@ async def install_local_model(req: ModelInstallRequest):
         ollama_bin = shutil.which("ollama")
         if not ollama_bin:
             raise HTTPException(status_code=500, detail="ollama CLI not found in PATH.")
-        proc = subprocess.run([ollama_bin, "create", req.model_tag, "-f", str(modelfile_path)], capture_output=True, text=True)
+        proc = await asyncio.to_thread(
+            subprocess.run,
+            [ollama_bin, "create", req.model_tag, "-f", str(modelfile_path)],
+            capture_output=True,
+            text=True,
+        )
         if proc.returncode != 0:
             raise HTTPException(status_code=500, detail=f"ollama create failed: {proc.stderr}")
     else:
@@ -224,10 +251,34 @@ async def install_local_model(req: ModelInstallRequest):
 @app.post("/local/models/rollback")
 async def rollback_local_model(req: ModelRollbackRequest):
     """Installs/activates the rollback model and removes the unwanted current model."""
+    connected, installed_models = await get_installed_models()
+    if not connected:
+        raise HTTPException(status_code=503, detail="Local Ollama is not running on port 11434.")
+
+    state = load_state()
+    target_tag = req.rollback_tag or state.get("previous_model")
+    if not target_tag:
+        raise HTTPException(status_code=400, detail="No rollback model tag available.")
+    current_tag = req.current_tag or state.get("active_model")
+
+    # If rollback model is already present locally and no new GGUF URL was given, switch immediately
+    if not req.gguf_url and target_tag in installed_models:
+        deleted_current = False
+        if current_tag and current_tag != target_tag:
+            deleted_current = await delete_ollama_model(current_tag)
+        state["active_model"] = target_tag
+        state["previous_model"] = current_tag if current_tag != target_tag else state.get("previous_model")
+        save_state(state)
+        return {
+            "success": True,
+            "active_model": target_tag,
+            "deleted_previous_model": current_tag if deleted_current else None,
+        }
+
     install_req = ModelInstallRequest(
-        model_tag=req.rollback_tag,
+        model_tag=target_tag,
         gguf_url=req.gguf_url,
-        previous_model_tag=req.current_tag,
+        previous_model_tag=current_tag,
     )
     return await install_local_model(install_req)
 
