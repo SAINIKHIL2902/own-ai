@@ -3,169 +3,309 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Local AI</title>
+  <title>Own-AI — Personal AI Workspace</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <div class="chatgpt-layout" id="app-layout">
-    <!-- Collapsible Sidebar -->
+    <!-- Left Sidebar -->
     <aside class="sidebar" id="sidebar">
-      <div class="sidebar-header">
-        <button class="new-chat-btn" id="new-chat-btn">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
+      <!-- Brand Header -->
+      <div class="sidebar-brand">
+        <div class="brand-logo-wrap">
+          <svg class="infinity-svg infinity-sm" viewBox="0 0 120 60" aria-hidden="true">
+            <defs>
+              <linearGradient id="silverGradSm" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#ffffff"/>
+                <stop offset="35%" stop-color="#cfd5de"/>
+                <stop offset="65%" stop-color="#7c838f"/>
+                <stop offset="100%" stop-color="#e5e9f0"/>
+              </linearGradient>
+              <linearGradient id="swordShineSm" x1="-100%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="rgba(255,255,255,0)" />
+                <stop offset="45%" stop-color="rgba(255,255,255,0)" />
+                <stop offset="50%" stop-color="rgba(255,255,255,0.98)" />
+                <stop offset="55%" stop-color="rgba(255,255,255,0)" />
+                <stop offset="100%" stop-color="rgba(255,255,255,0)" />
+                <animateTransform attributeName="gradientTransform" type="translate" from="-1.4 -0.4" to="1.4 0.4" dur="2.6s" repeatCount="indefinite" />
+              </linearGradient>
+            </defs>
+            <path class="infinity-base" d="M34,14 C19,14 10,22 10,30 C10,38 19,46 34,46 C48,46 56,34 60,30 C64,26 72,14 86,14 C101,14 110,22 110,30 C110,38 101,46 86,46 C72,46 64,34 60,30 C56,26 48,14 34,14 Z" fill="none" stroke="url(#silverGradSm)" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path class="infinity-shine" d="M34,14 C19,14 10,22 10,30 C10,38 19,46 34,46 C48,46 56,34 60,30 C64,26 72,14 86,14 C101,14 110,22 110,30 C110,38 101,46 86,46 C72,46 64,34 60,30 C56,26 48,14 34,14 Z" fill="none" stroke="url(#swordShineSm)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
-          <span>New chat</span>
-        </button>
+          <span class="brand-name">Own-AI</span>
+        </div>
         <button class="sidebar-toggle-btn icon-btn" id="sidebar-close-btn" title="Close sidebar">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="3" width="18" height="18" rx="3"></rect>
             <line x1="9" y1="3" x2="9" y2="21"></line>
           </svg>
         </button>
       </div>
 
-      <!-- History List -->
-      <div class="history-section">
-        <div class="history-label">Recent Chats</div>
-        <div class="history-list" id="history-list">
-          <!-- Populated dynamically -->
+      <!-- Primary Navigation -->
+      <nav class="sidebar-primary-nav">
+        <button class="nav-pill-btn active" id="new-chat-btn" title="Start a new chat">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span>Chat</span>
+        </button>
+
+        <button class="nav-pill-btn" id="conversations-toggle-btn" title="Toggle recent conversations">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+          </svg>
+          <span>Conversations</span>
+          <svg class="chevron-icon" id="conversations-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+
+        <!-- Collapsible Recent Chats -->
+        <div class="history-section" id="history-section">
+          <div class="history-list" id="history-list">
+            <!-- Populated dynamically -->
+          </div>
+          <button class="clear-all-btn" id="clear-all-btn" title="Clear all chat history">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg>
+            <span>Clear conversations</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- Collapsible Settings Group -->
+      <div class="sidebar-settings-group">
+        <button class="settings-header-btn" id="settings-toggle-btn">
+          <span class="settings-header-left">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            <span>Settings</span>
+          </span>
+          <svg class="chevron-icon open" id="settings-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+
+        <div class="settings-submenu" id="settings-submenu">
+          <button class="submenu-item active" id="view-skills-btn" title="View & upload your technical skills">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
+              <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+              <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+              <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+            </svg>
+            <span>Skills (My Knowledge)</span>
+          </button>
+
+          <button class="submenu-item" id="view-memory-btn" title="View & manage remembered facts and preferences">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
+              <line x1="4" y1="21" x2="4" y2="14"></line>
+              <line x1="4" y1="10" x2="4" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12" y2="3"></line>
+              <line x1="20" y1="21" x2="20" y2="16"></line>
+              <line x1="20" y1="12" x2="20" y2="3"></line>
+              <line x1="1" y1="14" x2="7" y2="14"></line>
+              <line x1="9" y1="8" x2="15" y2="8"></line>
+              <line x1="17" y1="16" x2="23" y2="16"></line>
+            </svg>
+            <span>Preferences</span>
+          </button>
+
+          <button class="submenu-item" id="view-profile-btn" title="View derived profile, privacy & dataset export">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              <polyline points="9 12 11 14 15 10"></polyline>
+            </svg>
+            <span>Privacy & Data</span>
+          </button>
+
+          <button class="submenu-item" id="about-btn" title="About Own-AI">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="16" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12.01" y2="8"></line>
+            </svg>
+            <span>About</span>
+          </button>
         </div>
       </div>
 
-      <!-- Sidebar Footer -->
-      <div class="sidebar-footer">
-        <button class="sidebar-action-btn" id="view-skills-btn" title="View & upload your technical skills">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-          </svg>
-          <span>🎯 Skills & Expertise</span>
-        </button>
-        <button class="sidebar-action-btn" id="view-memory-btn" title="View & manage remembered facts and preferences">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 2a5 5 0 0 1 5 5v1a5 5 0 0 1-1 9.9V19a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-1.1A5 5 0 0 1 7 8V7a5 5 0 0 1 5-5z"></path>
-          </svg>
-          <span>🧠 Memories (Phase 4)</span>
-        </button>
-        <button class="sidebar-action-btn" id="view-profile-btn" title="View modeled interests and behavior">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-            <circle cx="12" cy="7" r="4"></circle>
-          </svg>
-          <span>User Profile & Interests</span>
-        </button>
-
-
-        <div class="system-status-box" id="system-status-box">
-          <div class="status-indicator">
-            <span class="status-dot" id="status-dot"></span>
-            <span class="status-name" id="status-text">Connecting...</span>
-          </div>
-          <div class="status-meta">
-            <span class="meta-model" id="sidebar-model-badge">llama3.2:1b</span>
-            <span class="meta-tag">Phase 2 Local</span>
-          </div>
+      <!-- MY SKILLS Dynamic List -->
+      <div class="sidebar-skills-section">
+        <div class="sidebar-skills-header">
+          <span class="sidebar-skills-title" id="sidebar-skills-title">MY SKILLS (0)</span>
+          <button class="sidebar-add-skill-btn" id="sidebar-add-skill-btn">+ Add</button>
         </div>
-        <button class="clear-all-btn" id="clear-all-btn" title="Clear all chat history">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="3 6 5 6 21 6"></polyline>
-            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-          </svg>
-          <span>Clear conversations</span>
-        </button>
+        <div class="sidebar-skills-list" id="sidebar-skills-list">
+          <!-- Populated dynamically from /api/skills -->
+        </div>
+      </div>
+
+      <!-- Hidden/Compact Status Hook for JS compatibility -->
+      <div class="sidebar-footer-meta">
+        <span class="status-dot" id="status-dot"></span>
+        <span class="status-name" id="status-text">Connecting...</span>
+        <span class="meta-model" id="sidebar-model-badge">qwen2.5:0.5b</span>
       </div>
     </aside>
 
     <!-- Main Chat Workspace -->
     <main class="chat-workspace">
+      <!-- Ambient Silver Light Ribbons -->
+      <div class="ambient-bg" aria-hidden="true">
+        <svg class="ambient-ribbons" viewBox="0 0 1440 900" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="ribbonGrad1" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="rgba(255,255,255,0)" />
+              <stop offset="50%" stop-color="rgba(255,255,255,0.22)" />
+              <stop offset="100%" stop-color="rgba(255,255,255,0.05)" />
+            </linearGradient>
+          </defs>
+          <path d="M520,0 C740,140 1050,180 1440,80" fill="none" stroke="url(#ribbonGrad1)" stroke-width="2" />
+          <path d="M180,900 C560,720 920,680 1440,820" fill="none" stroke="url(#ribbonGrad1)" stroke-width="2.5" />
+        </svg>
+      </div>
+
       <!-- Top Navigation Bar -->
       <header class="top-nav">
         <div class="nav-left">
           <button class="icon-btn sidebar-open-btn" id="sidebar-open-btn" title="Open sidebar">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+              <rect x="3" y="3" width="18" height="18" rx="3"></rect>
               <line x1="9" y1="3" x2="9" y2="21"></line>
             </svg>
           </button>
 
-          <!-- Routing Mode Selector (Auto, Offline, Online) -->
+          <!-- Three Status / Mode Pills matching mockup -->
           <div class="mode-selector-pill-group" id="mode-selector-group" role="radiogroup" aria-label="Model routing mode">
-            <button class="mode-btn active" id="mode-btn-auto" data-mode="auto" title="Auto: Intelligent hybrid routing (Present codebase logic)">
-              <span class="mode-icon">🤖</span>
-              <span>Auto</span>
+            <button class="status-pill-btn" id="mode-btn-offline" data-mode="offline" title="Offline: Force local Ollama model">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+                <line x1="8" y1="21" x2="16" y2="21"></line>
+                <line x1="12" y1="17" x2="12" y2="21"></line>
+              </svg>
+              <span>Ollama (Local)</span>
+              <span class="pill-status-dot" id="ollama-pill-dot"></span>
+              <span class="pill-status-text" id="ollama-pill-text">Checking</span>
             </button>
-            <button class="mode-btn" id="mode-btn-offline" data-mode="offline" title="Offline: Force local Ollama model">
-              <span class="mode-icon">💻</span>
-              <span>Offline</span>
+
+            <button class="status-pill-btn" id="mode-btn-online" data-mode="online" title="Online: Force cloud Gemini model">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"></path>
+              </svg>
+              <span>Gemini (Cloud)</span>
+              <span class="pill-status-dot online"></span>
+              <span class="pill-status-text">Connected</span>
             </button>
-            <button class="mode-btn" id="mode-btn-online" data-mode="online" title="Online: Force cloud Gemini model">
-              <span class="mode-icon">☁️</span>
-              <span>Online</span>
+
+            <button class="status-pill-btn active" id="mode-btn-auto" data-mode="auto" title="Auto: Intelligent hybrid routing">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <polyline points="1 20 1 14 7 14"></polyline>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+              </svg>
+              <span>Auto Model</span>
+              <span class="pill-status-dot online" id="offline-pill-dot"></span>
+              <span class="pill-status-text" id="offline-pill-text">Connected</span>
             </button>
           </div>
 
-          <!-- Specific Model Selector Dropdown -->
+          <!-- Compact Model Selector Dropdown -->
           <div class="model-picker-container">
             <select id="model-picker-select" class="model-picker-select" title="Select specific model or keep Auto">
-              <option value="auto">✨ Auto Router (Hybrid)</option>
-              <optgroup label="💻 Offline Local Models" id="optgroup-offline">
+              <option value="auto">Auto Router (Hybrid)</option>
+              <optgroup label="Offline Local Models" id="optgroup-offline">
                 <option value="llama3.2:1b">llama3.2:1b</option>
               </optgroup>
-              <optgroup label="☁️ Online Cloud Models" id="optgroup-online">
+              <optgroup label="Online Cloud Models" id="optgroup-online">
                 <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
               </optgroup>
             </select>
           </div>
         </div>
+
         <div class="nav-right">
-          <button class="profile-nav-btn skills-highlight-btn" id="top-skills-btn" title="Upload & Manage Skills">
-            ⚡ Upload Skills
+          <button class="icon-btn nav-bell-btn" id="notifications-btn" title="Notifications">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
           </button>
-          <button class="profile-nav-btn" id="top-memory-btn" title="Manage Personal Memories">
-            🧠 Memories
+          <button class="avatar-circle-btn" id="top-profile-btn" title="User Profile & Behavior">
+            S
           </button>
-          <button class="profile-nav-btn" id="top-profile-btn" title="View Derived Profile">
-            📊 Profile
-          </button>
-          <span class="offline-pill" id="offline-pill">
-            <span class="dot-green" id="offline-pill-dot"></span>
-            <span id="offline-pill-text">Auto Hybrid</span>
-          </span>
         </div>
       </header>
 
+      <!-- Floating Top-Right Model Lifecycle Buttons -->
+      <div class="floating-model-actions">
+        <button class="silver-action-pill" id="train-new-model-btn" title="Train personalized model from GCS skills & data">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+            <rect x="9" y="9" width="6" height="6"></rect>
+            <line x1="9" y1="1" x2="9" y2="4"></line>
+            <line x1="15" y1="1" x2="15" y2="4"></line>
+            <line x1="9" y1="20" x2="9" y2="23"></line>
+            <line x1="15" y1="20" x2="15" y2="23"></line>
+            <line x1="20" y1="9" x2="23" y2="9"></line>
+            <line x1="20" y1="14" x2="23" y2="14"></line>
+            <line x1="1" y1="9" x2="4" y2="9"></line>
+            <line x1="1" y1="14" x2="4" y2="14"></line>
+          </svg>
+          <span>Train New Model</span>
+          <span class="pill-arrow">→</span>
+        </button>
+
+        <button class="silver-action-pill" id="rollback-model-btn" title="Rollback to previous model artifact">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+            <polyline points="3 3 3 8 8 8"></polyline>
+            <polyline points="12 7 12 12 15 14"></polyline>
+          </svg>
+          <span>Rollback Model</span>
+          <span class="pill-arrow">→</span>
+        </button>
+      </div>
 
       <!-- Chat Messages Scroll Container -->
       <div class="messages-viewport" id="messages-viewport">
-        <!-- Welcome Screen (Shown when empty) -->
+        <!-- Welcome Hero Screen (Shown when empty) -->
         <div class="welcome-container" id="welcome-container">
-          <div class="welcome-avatar">
-            <svg viewBox="0 0 24 24" width="36" height="36" fill="currentColor">
-              <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2M7.5 13A2.5 2.5 0 0 0 5 15.5 2.5 2.5 0 0 0 7.5 18a2.5 2.5 0 0 0 2.5-2.5A2.5 2.5 0 0 0 7.5 13m9 0a2.5 2.5 0 0 0-2.5 2.5 2.5 2.5 0 0 0 2.5 2.5 2.5 2.5 0 0 0 2.5-2.5 2.5 2.5 0 0 0-2.5-2.5z"/>
+          <div class="hero-infinity-wrap">
+            <svg class="infinity-svg infinity-hero" viewBox="0 0 180 90" aria-hidden="true">
+              <defs>
+                <linearGradient id="silverGradHero" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#ffffff"/>
+                  <stop offset="22%" stop-color="#dfe3ea"/>
+                  <stop offset="48%" stop-color="#6b7280"/>
+                  <stop offset="72%" stop-color="#f3f5f8"/>
+                  <stop offset="100%" stop-color="#8b929e"/>
+                </linearGradient>
+                <linearGradient id="swordCutHero" x1="-100%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="rgba(255,255,255,0)" />
+                  <stop offset="42%" stop-color="rgba(255,255,255,0)" />
+                  <stop offset="49%" stop-color="rgba(255,255,255,0.95)" />
+                  <stop offset="50%" stop-color="#ffffff" />
+                  <stop offset="51%" stop-color="rgba(220,235,255,0.95)" />
+                  <stop offset="58%" stop-color="rgba(255,255,255,0)" />
+                  <stop offset="100%" stop-color="rgba(255,255,255,0)" />
+                  <animateTransform attributeName="gradientTransform" type="translate" from="-1.5 -0.5" to="1.5 0.5" dur="2.8s" repeatCount="indefinite" />
+                </linearGradient>
+              </defs>
+              <path class="infinity-base" d="M51,21 C28,21 15,33 15,45 C15,57 28,69 51,69 C72,69 84,51 90,45 C96,39 108,21 129,21 C152,21 165,33 165,45 C165,57 152,69 129,69 C108,69 96,51 90,45 C84,39 72,21 51,21 Z" fill="none" stroke="url(#silverGradHero)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+              <path class="infinity-shine" d="M51,21 C28,21 15,33 15,45 C15,57 28,69 51,69 C72,69 84,51 90,45 C96,39 108,21 129,21 C152,21 165,33 165,45 C165,57 152,69 129,69 C108,69 96,51 90,45 C84,39 72,21 51,21 Z" fill="none" stroke="url(#swordCutHero)" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
+            <div class="sword-glint-beam"></div>
           </div>
-          <h1 class="welcome-title">What can I help with today?</h1>
-          <p class="welcome-subtitle">All responses are generated locally on your Mac by Ollama. 100% private and offline.</p>
 
-          <div class="suggestion-grid">
-            <button class="suggestion-card" data-prompt="What is Python and what are its main use cases?">
-              <div class="suggestion-title">Explain Python</div>
-              <div class="suggestion-desc">Overview and its most popular use cases</div>
-            </button>
-            <button class="suggestion-card" data-prompt="Can you give me a step-by-step Python script for a Kafka consumer?">
-              <div class="suggestion-title">Kafka Consumer in Python</div>
-              <div class="suggestion-desc">Step-by-step code and partition explanation</div>
-            </button>
-            <button class="suggestion-card" data-prompt="Explain how a compiler turns code into machine instructions in simple terms.">
-              <div class="suggestion-title">How compilers work</div>
-              <div class="suggestion-desc">Simple step-by-step mental model</div>
-            </button>
-            <button class="suggestion-card" data-prompt="I am currently learning MLOps for my pipeline project.">
-              <div class="suggestion-title">Active Project Context</div>
-              <div class="suggestion-desc">Record learning and project context</div>
-            </button>
-          </div>
+          <h1 class="welcome-title">Own-AI</h1>
+          <p class="welcome-subtitle">Your personal AI workspace</p>
         </div>
 
         <!-- Conversation stream -->
@@ -174,36 +314,34 @@
         </div>
       </div>
 
-      <!-- Error Toast -->
+      <!-- Toast Notification (Errors & Coming Soon) -->
       <div class="error-toast" id="error-toast" style="display: none;">
-        <span class="toast-icon">⚠️</span>
+        <span class="toast-icon" id="toast-icon">⚠️</span>
         <span class="toast-message" id="toast-message"></span>
         <button class="toast-close" id="toast-close">&times;</button>
       </div>
 
-      <!-- ChatGPT-style Bottom Composer -->
+      <!-- Bottom Composer -->
       <div class="composer-container">
         <div class="composer-box">
           <textarea
             id="chat-textarea"
-            placeholder="Message Local AI..."
+            placeholder="Message Own-AI..."
             rows="1"
             autofocus
           ></textarea>
-          <button id="composer-skills-btn" class="composer-icon-btn" title="Upload & manage your skills">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-            </svg>
-          </button>
-          <button id="send-button" class="send-circle-btn" disabled title="Send message">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5">
-              <line x1="12" y1="19" x2="12" y2="5"></line>
-              <polyline points="5 12 12 5 19 12"></polyline>
-            </svg>
-          </button>
-        </div>
-        <div class="composer-disclaimer">
-          Personal Local AI &bull; Event-Driven Behavior Modeling &bull; 100% Offline SQLite
+          <div class="composer-actions-row">
+            <button id="composer-skills-btn" class="composer-icon-btn" title="Upload & manage your skills">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
+              </svg>
+            </button>
+            <button id="send-button" class="send-circle-btn" disabled title="Send message">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path>
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
     </main>
@@ -212,7 +350,7 @@
     <div class="modal-backdrop" id="profile-modal" style="display: none;">
       <div class="modal-card">
         <div class="modal-header">
-          <h2>📊 Derived User Profile (Phase 2)</h2>
+          <h2>Privacy, Data & Behavior Profile</h2>
           <button class="modal-close-btn" id="modal-close-btn">&times;</button>
         </div>
         <div class="modal-body" id="modal-body">
@@ -225,11 +363,11 @@
             <div id="modal-preferences" class="profile-list">Loading...</div>
           </div>
           <div class="profile-section">
-            <h3>🎨 Preferred Response Styles</h3>
+            <h3>Preferred Response Styles</h3>
             <div id="modal-response-styles" class="profile-list">Loading...</div>
           </div>
           <div class="profile-section">
-            <h3>⚠️ Disliked Styles & Confusion Triggers</h3>
+            <h3>Disliked Styles & Confusion Triggers</h3>
             <div id="modal-confusion-triggers" class="profile-chips-grid">Loading...</div>
           </div>
           <div class="profile-section">
@@ -238,26 +376,25 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button class="export-btn" id="export-dataset-btn">💾 Export Versioned Dataset</button>
+          <button class="export-btn" id="export-dataset-btn">Export Versioned Dataset</button>
           <span class="export-status" id="export-status"></span>
         </div>
       </div>
     </div>
 
-    <!-- Phase 4: Memory Management Modal -->
+    <!-- Phase 4: Memory & Preferences Modal -->
     <div class="modal-backdrop" id="memory-modal" style="display: none;">
       <div class="modal-card memory-modal-card">
         <div class="modal-header">
           <div class="modal-header-title">
-            <h2>🧠 Memory & Personalization (Phase 4)</h2>
+            <h2>Preferences & Memories</h2>
             <span class="memory-count-badge" id="memory-count-badge">0 memories</span>
           </div>
           <button class="modal-close-btn" id="memory-modal-close-btn">&times;</button>
         </div>
         <div class="modal-body memory-modal-body">
-          <!-- Add New Memory Card -->
           <div class="memory-create-card">
-            <h3>Add Memory</h3>
+            <h3>Add Preference / Memory</h3>
             <div class="memory-form-row">
               <input type="text" id="new-memory-content" class="memory-input" placeholder="e.g., I prefer concise answers with bullet points" />
               <select id="new-memory-type" class="memory-select">
@@ -273,7 +410,6 @@
             <div id="memory-add-msg" class="memory-feedback-msg"></div>
           </div>
 
-          <!-- Memory Filter Tabs -->
           <div class="memory-filter-bar">
             <button class="memory-tab active" data-type="all">All</button>
             <button class="memory-tab" data-type="preference">Preferences</button>
@@ -284,7 +420,6 @@
             <button class="memory-tab" data-type="context">Context</button>
           </div>
 
-          <!-- Memory Records List -->
           <div class="memory-list" id="memory-list-container">
             <div class="memory-loading">Loading memories...</div>
           </div>
@@ -292,31 +427,29 @@
       </div>
     </div>
 
-    <!-- User Skills & Expertise Modal (Local SQLite + Cloud Sync) -->
+    <!-- User Skills & Knowledge Modal (Local SQLite + GCS Sync) -->
     <div class="modal-backdrop" id="skills-modal" style="display: none;">
       <div class="modal-card skills-modal-card">
         <div class="modal-header">
           <div class="modal-header-title">
-            <h2>🎯 User Skills & Expertise</h2>
+            <h2>Skills (My Knowledge)</h2>
             <span class="skill-count-badge" id="skill-count-badge">0 skills</span>
-            <span class="skill-cloud-status" id="skill-cloud-status">☁️ Supabase Ready</span>
+            <span class="skill-cloud-status" id="skill-cloud-status">GCS Sync Ready</span>
           </div>
           <button class="modal-close-btn" id="skills-modal-close-btn">&times;</button>
         </div>
         <div class="modal-body skills-modal-body">
-          <!-- Add / Upload Panel -->
           <div class="skills-action-panel">
             <div class="skills-subtabs">
               <button class="skills-subtab active" id="tab-add-single" data-mode="single">+ Add Single Skill</button>
-              <button class="skills-subtab" id="tab-bulk-upload" data-mode="bulk">⚡ Upload / Bulk Import</button>
+              <button class="skills-subtab" id="tab-bulk-upload" data-mode="bulk">Upload / Bulk Import</button>
             </div>
 
-            <!-- Single Skill Form -->
             <div class="skills-form-view" id="skills-single-view">
               <div class="skill-form-grid">
                 <div class="form-group">
                   <label>Skill Name</label>
-                  <input type="text" id="new-skill-name" class="skill-input" placeholder="e.g. Python, Docker, PyTorch" />
+                  <input type="text" id="new-skill-name" class="skill-input" placeholder="e.g. Python, Docker, Kubernetes" />
                 </div>
                 <div class="form-group">
                   <label>Proficiency</label>
@@ -347,7 +480,6 @@
               <button id="add-skill-btn" class="skill-primary-btn">+ Save Skill to Database</button>
             </div>
 
-            <!-- Bulk Upload Form -->
             <div class="skills-form-view" id="skills-bulk-view" style="display: none;">
               <div class="upload-dropzone" id="skills-dropzone">
                 <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2">
@@ -361,7 +493,7 @@
                 <input type="file" id="skills-file-input" accept=".json,.csv,.txt" style="display: none;" />
               </div>
               <div class="bulk-text-prompt">Or paste skills below (comma or newline separated):</div>
-              <textarea id="bulk-skills-text" class="bulk-skills-textarea" placeholder="e.g. Python, FastAPI, Docker, PostgreSQL, React, Ollama, LangChain, Supabase"></textarea>
+              <textarea id="bulk-skills-text" class="bulk-skills-textarea" placeholder="e.g. Kubernetes, Docker, MLOps, Kafka, Data Science, Python, SQL, Cloud (GCP/Azure)"></textarea>
               <div class="bulk-actions-row">
                 <select id="bulk-default-category" class="skill-select small-select">
                   <option value="Programming">Category: Programming</option>
@@ -376,13 +508,12 @@
                   <option value="Expert">Level: Expert</option>
                   <option value="Beginner">Level: Beginner</option>
                 </select>
-                <button id="bulk-upload-btn" class="skill-primary-btn">⚡ Upload & Update Database</button>
+                <button id="bulk-upload-btn" class="skill-primary-btn">Upload & Update Database</button>
               </div>
             </div>
             <div id="skills-feedback-msg" class="skill-feedback-msg"></div>
           </div>
 
-          <!-- Category Filter Bar -->
           <div class="skills-filter-bar">
             <button class="skill-filter-tab active" data-category="all">All</button>
             <button class="skill-filter-tab" data-category="Programming">Programming</button>
@@ -393,7 +524,6 @@
             <button class="skill-filter-tab" data-category="Tools">Tools</button>
           </div>
 
-          <!-- Skills Cards Grid -->
           <div class="skills-grid" id="skills-grid-container">
             <div class="skills-loading">Loading skills...</div>
           </div>
@@ -401,7 +531,7 @@
 
         <div class="modal-footer skills-modal-footer">
           <button class="sync-cloud-btn" id="sync-skills-cloud-btn">
-            ☁️ Sync All Skills to Supabase
+            Sync All Skills to GCS
           </button>
           <span class="skill-footer-status" id="skill-footer-status"></span>
         </div>
@@ -412,4 +542,3 @@
   <script src="/static/app.js"></script>
 </body>
 </html>
-

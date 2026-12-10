@@ -375,10 +375,29 @@ function scrollToBottom() {
   messagesViewport.scrollTop = messagesViewport.scrollHeight;
 }
 
-// Error Handling
+// Error & Info Toast Handling
+let toastTimer = null;
 function showErrorToast(msg) {
+  const toastIcon = document.getElementById("toast-icon");
+  if (toastIcon) toastIcon.textContent = "⚠️";
+  errorToast.classList.remove("info-toast");
+  errorToast.classList.add("warn-toast");
   toastMessage.textContent = msg;
   errorToast.style.display = "flex";
+  if (toastTimer) clearTimeout(toastTimer);
+}
+
+function showInfoToast(msg, icon = "✨") {
+  const toastIcon = document.getElementById("toast-icon");
+  if (toastIcon) toastIcon.textContent = icon;
+  errorToast.classList.remove("warn-toast");
+  errorToast.classList.add("info-toast");
+  toastMessage.textContent = msg;
+  errorToast.style.display = "flex";
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    hideErrorToast();
+  }, 4500);
 }
 
 function hideErrorToast() {
@@ -477,6 +496,8 @@ async function handleSendMessage() {
 
 // System Health and Models Polling
 async function pollHealth() {
+  const ollamaPillDot = document.getElementById("ollama-pill-dot");
+  const ollamaPillText = document.getElementById("ollama-pill-text");
   try {
     const res = await fetch("/health");
     if (!res.ok) throw new Error("Health check failed");
@@ -484,13 +505,28 @@ async function pollHealth() {
     if (data.ollama_connected) {
       statusDot.className = "status-dot online";
       statusText.textContent = "Ollama Online";
+      if (ollamaPillDot) ollamaPillDot.className = "pill-status-dot online";
+      if (ollamaPillText) {
+        ollamaPillText.textContent = "Connected";
+        ollamaPillText.classList.remove("offline");
+      }
     } else {
       statusDot.className = "status-dot offline";
       statusText.textContent = "Ollama Offline";
+      if (ollamaPillDot) ollamaPillDot.className = "pill-status-dot offline";
+      if (ollamaPillText) {
+        ollamaPillText.textContent = "Offline";
+        ollamaPillText.classList.add("offline");
+      }
     }
   } catch (err) {
     statusDot.className = "status-dot offline";
     statusText.textContent = "Backend Offline";
+    if (ollamaPillDot) ollamaPillDot.className = "pill-status-dot offline";
+    if (ollamaPillText) {
+      ollamaPillText.textContent = "Offline";
+      ollamaPillText.classList.add("offline");
+    }
   }
 }
 
@@ -1081,7 +1117,7 @@ async function loadSkills() {
 
     if (skillCloudStatus) {
       if (data.cloud_configured) {
-        skillCloudStatus.innerHTML = "☁️ Supabase Connected";
+        skillCloudStatus.innerHTML = "☁️ GCS Connected";
         skillCloudStatus.style.display = "inline-flex";
       } else {
         skillCloudStatus.innerHTML = "💾 Local SQLite";
@@ -1090,9 +1126,42 @@ async function loadSkills() {
     }
 
     renderSkillsList();
+    renderSidebarSkills(cachedSkills);
   } catch (err) {
     skillsGridContainer.innerHTML = `<div class="skills-empty">Error loading skills: ${err.message}</div>`;
   }
+}
+
+function renderSidebarSkills(skills) {
+  const titleEl = document.getElementById("sidebar-skills-title");
+  const listEl = document.getElementById("sidebar-skills-list");
+  if (titleEl) {
+    titleEl.textContent = `MY SKILLS (${skills.length})`;
+  }
+  if (!listEl) return;
+  if (!skills.length) {
+    listEl.innerHTML = '<div class="sidebar-skills-empty">No skills yet. Click + Add</div>';
+    return;
+  }
+  listEl.innerHTML = skills
+    .map(
+      (s) => `
+      <div class="sidebar-skill-pill" title="${escapeHtml(s.skill_name)} (${escapeHtml(s.level || "Intermediate")})">
+        <div class="sidebar-skill-left">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+            <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+            <line x1="12" y1="22.08" x2="12" y2="12"></line>
+          </svg>
+          <span class="sidebar-skill-name">${escapeHtml(s.skill_name)}</span>
+        </div>
+        <span class="sidebar-skill-dot"></span>
+      </div>`
+    )
+    .join("");
+  listEl.querySelectorAll(".sidebar-skill-pill").forEach((el) => {
+    el.addEventListener("click", openSkillsModal);
+  });
 }
 
 function renderSkillsList() {
@@ -1334,7 +1403,7 @@ if (bulkUploadBtn) {
       const data = await res.json();
 
       bulkSkillsText.value = "";
-      const cloudStatusText = data.cloud_synced ? " & Synced to Supabase Cloud" : "";
+      const cloudStatusText = data.cloud_synced ? " & Synced to GCS" : "";
       showSkillFeedback(`✅ Successfully imported ${data.imported_count} skills to database${cloudStatusText}!`, "success");
       await loadSkills();
     } catch (err) {
@@ -1356,18 +1425,18 @@ document.querySelectorAll(".skill-filter-tab").forEach((tab) => {
   });
 });
 
-// Manual Supabase cloud sync button
+// Manual GCS cloud sync button
 if (syncSkillsCloudBtn) {
   syncSkillsCloudBtn.addEventListener("click", async () => {
     syncSkillsCloudBtn.disabled = true;
-    syncSkillsCloudBtn.textContent = "⏳ Syncing to Supabase...";
+    syncSkillsCloudBtn.textContent = "⏳ Syncing to GCS...";
     skillFooterStatus.textContent = "";
 
     try {
       const res = await fetch("/api/skills/sync-cloud", { method: "POST" });
       const data = await res.json();
       if (data.cloud_synced) {
-        skillFooterStatus.textContent = `✅ Successfully synced ${data.skills_count} skills to Supabase!`;
+        skillFooterStatus.textContent = `✅ Successfully synced ${data.skills_count} skills to GCS!`;
         skillFooterStatus.style.color = "#34d399";
       } else {
         skillFooterStatus.textContent = `⚠️ Cloud sync: ${data.message}`;
@@ -1378,7 +1447,7 @@ if (syncSkillsCloudBtn) {
       skillFooterStatus.style.color = "#f87171";
     } finally {
       syncSkillsCloudBtn.disabled = false;
-      syncSkillsCloudBtn.textContent = "☁️ Sync All Skills to Supabase";
+      syncSkillsCloudBtn.textContent = "Sync All Skills to GCS";
     }
   });
 }
@@ -1389,11 +1458,65 @@ if (viewSkillsBtn) viewSkillsBtn.addEventListener("click", openSkillsModal);
 if (composerSkillsBtn) composerSkillsBtn.addEventListener("click", openSkillsModal);
 if (skillsModalCloseBtn) skillsModalCloseBtn.addEventListener("click", closeSkillsModal);
 
+const sidebarAddSkillBtn = document.getElementById("sidebar-add-skill-btn");
+if (sidebarAddSkillBtn) sidebarAddSkillBtn.addEventListener("click", openSkillsModal);
+
+// Sidebar Collapsible Sections
+const conversationsToggleBtn = document.getElementById("conversations-toggle-btn");
+const historySection = document.getElementById("history-section");
+const conversationsChevron = document.getElementById("conversations-chevron");
+if (conversationsToggleBtn && historySection) {
+  conversationsToggleBtn.addEventListener("click", () => {
+    historySection.classList.toggle("open");
+    if (conversationsChevron) conversationsChevron.classList.toggle("open");
+  });
+}
+
+const settingsToggleBtn = document.getElementById("settings-toggle-btn");
+const settingsSubmenu = document.getElementById("settings-submenu");
+const settingsChevron = document.getElementById("settings-chevron");
+if (settingsToggleBtn && settingsSubmenu) {
+  settingsToggleBtn.addEventListener("click", () => {
+    settingsSubmenu.classList.toggle("collapsed");
+    if (settingsChevron) settingsChevron.classList.toggle("open");
+  });
+}
+
+// Coming Soon & Info Actions for deferred R&D features
+const trainNewModelBtn = document.getElementById("train-new-model-btn");
+if (trainNewModelBtn) {
+  trainNewModelBtn.addEventListener("click", () => {
+    showInfoToast("Coming Soon — Cloud Model Training from GCS skills & Artifact Registry will be available in the next release!", "🚀");
+  });
+}
+
+const rollbackModelBtn = document.getElementById("rollback-model-btn");
+if (rollbackModelBtn) {
+  rollbackModelBtn.addEventListener("click", () => {
+    showInfoToast("Coming Soon — One-click Model Rollback (New ↔ Old) will be available in the next release!", "🕒");
+  });
+}
+
+const notificationsBtn = document.getElementById("notifications-btn");
+if (notificationsBtn) {
+  notificationsBtn.addEventListener("click", () => {
+    showInfoToast("Notifications coming soon — Local & GCS workspace services are active.", "🔔");
+  });
+}
+
+const aboutBtn = document.getElementById("about-btn");
+if (aboutBtn) {
+  aboutBtn.addEventListener("click", () => {
+    showInfoToast("Own-AI • Personal Hybrid AI Workspace (Local Ollama + Gemini Cloud + GCS Sync)", "ℹ️");
+  });
+}
+
 // Init
 initStorage();
 initModeSelectorListeners();
 pollHealth();
 loadModels();
+loadSkills();
 setInterval(pollHealth, 10000);
 
 
