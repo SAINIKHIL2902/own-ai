@@ -632,9 +632,10 @@ html, body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 14px;
-  overflow: hidden;
-  padding: 12px 24px;
+  margin-bottom: 10px;
+  padding: 16px 32px;
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.03) 42%, rgba(7, 7, 9, 0) 72%);
+  overflow: visible;
 }
 
 .infinity-sm {
@@ -644,47 +645,10 @@ html, body {
 }
 
 .infinity-hero {
-  width: 146px;
-  height: 76px;
-  filter: drop-shadow(0 0 24px rgba(255, 255, 255, 0.25)) drop-shadow(0 8px 18px rgba(0, 0, 0, 0.8));
-}
-
-/* Razor Sword-Cutting Specular Beam across Hero Infinity */
-.sword-glint-beam {
-  position: absolute;
-  top: -30%;
-  left: -40%;
-  width: 26px;
-  height: 160%;
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.92) 50%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  transform: rotate(28deg);
-  filter: blur(1px);
-  mix-blend-mode: screen;
-  pointer-events: none;
-  animation: swordSlashSweep 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-}
-
-@keyframes swordSlashSweep {
-  0% {
-    transform: translateX(-60px) rotate(28deg);
-    opacity: 0;
-  }
-  15% {
-    opacity: 0.95;
-  }
-  55% {
-    transform: translateX(240px) rotate(28deg);
-    opacity: 0.95;
-  }
-  70%, 100% {
-    transform: translateX(240px) rotate(28deg);
-    opacity: 0;
-  }
+  width: 210px;
+  height: 105px;
+  filter: drop-shadow(0 0 28px rgba(255, 255, 255, 0.22)) drop-shadow(0 14px 24px rgba(0, 0, 0, 0.9));
+  transform: perspective(650px) rotateX(8deg);
 }
 
 .welcome-title {
