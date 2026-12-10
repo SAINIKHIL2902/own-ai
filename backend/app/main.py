@@ -806,5 +806,98 @@ async def prepare_cloud_training(req: CloudSyncTriggerRequest):
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
 
 
+# ------------------------------------------------------------------------------
+# Phase 3 & 4: Cloud Training, Two-Slot Artifact Versioning (new/old) & Local Sync
+# ------------------------------------------------------------------------------
+class RecordLocalTurnRequest(BaseModel):
+    conversation_id: str
+    user_message: str
+    assistant_message: str
+    model: str = "local"
+    user_id: str = "local_user"
+
+
+class CloudTrainRequest(BaseModel):
+    user_id: str = "local_user"
+    model_tag: Optional[str] = None
+
+
+class CloudRollbackRequest(BaseModel):
+    user_id: str = "local_user"
+
+
+@app.post("/chat/record-local", summary="Record Local Companion Chat Turn")
+async def record_local_chat_turn(req: RecordLocalTurnRequest):
+    """Stores a sanitized local laptop chat turn into SQLite for behavior modeling & future training."""
+    import uuid
+    from app.training.sanitizer import training_sanitizer
+
+    clean_user = training_sanitizer.sanitize_text(req.user_message)
+    clean_asst = training_sanitizer.sanitize_text(req.assistant_message)
+    raw_repo.save_conversation(req.conversation_id, title=(clean_user[:40] or "Local Chat"))
+    u_id = f"msg_{uuid.uuid4().hex[:12]}"
+    a_id = f"msg_{uuid.uuid4().hex[:12]}"
+
+    raw_repo.save_message(u_id, req.conversation_id, "user", clean_user, req.model, 0.0, user_id=req.user_id)
+    raw_repo.save_message(a_id, req.conversation_id, "assistant", clean_asst, req.model, 0.0, user_id=req.user_id)
+    return {"recorded": True, "conversation_id": req.conversation_id, "message_ids": [u_id, a_id]}
+
+
+@app.get("/api/training/artifacts", summary="Get Two-Slot Model Artifact Manifest (new/old)")
+async def get_training_artifacts(user_id: str = "local_user"):
+    """Returns the current 'new' and 'old' rollback model slots from GCS/local manifest."""
+    from app.training.gcs_artifacts import gcs_artifacts
+
+    return gcs_artifacts.get_manifest(user_id=user_id)
+
+
+@app.post("/api/training/cloud-train", summary="Train New Model from GCS Skills & Rotate Artifacts")
+async def trigger_cloud_training(req: CloudTrainRequest):
+    """
+    Syncs current skills & sanitized behavior delta to GCS, then promotes a new model
+    version into the 'new' artifact slot while rotating the previous model to 'old'.
+    """
+    from app.training.gcs_artifacts import gcs_artifacts
+    from app.training.gcs_sync import gcs_sync
+
+    skills = profile_repo.get_all_skills()
+    skills_synced, skills_msg = await gcs_sync.upload_skills(user_id=req.user_id, skills=skills)
+    sync_res = await gcs_sync.sync_15_day_batch(user_id=req.user_id, force=True)
+
+    manifest = gcs_artifacts.promote_new_model(
+        user_id=req.user_id,
+        new_tag=req.model_tag,
+        version_id=sync_res.get("batch_id"),
+        skills_count=len(skills),
+    )
+    new_info = manifest.get("new_model") or {}
+    old_info = manifest.get("old_model") or {}
+
+    return {
+        "success": True,
+        "version_id": new_info.get("version_id"),
+        "active_model": new_info.get("model_tag"),
+        "previous_model": old_info.get("model_tag"),
+        "skills_count": len(skills),
+        "gcs_synced": skills_synced or sync_res.get("uploaded_to_cloud", False),
+        "skills_message": skills_msg,
+        "gguf_url": gcs_artifacts.get_signed_download_url(new_info.get("gguf_blob")),
+        "manifest": manifest,
+        "message": f"Trained & promoted '{new_info.get('model_tag')}' (previous '{old_info.get('model_tag')}' saved for rollback).",
+    }
+
+
+@app.post("/api/training/cloud-rollback", summary="Rollback Active Model to Previous Artifact Slot")
+async def trigger_cloud_rollback(req: CloudRollbackRequest):
+    """Swaps the active model back to the 'old' artifact slot for instant rollback."""
+    from app.training.gcs_artifacts import gcs_artifacts
+
+    res = gcs_artifacts.rollback_to_old(user_id=req.user_id)
+    if not res.get("success"):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=res.get("message", "No rollback model available."))
+    return res
+
+
+
 
 

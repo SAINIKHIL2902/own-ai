@@ -500,6 +500,17 @@ async function handleSendMessage() {
               });
               appendMessageToDOM("assistant", localData.response, true, asstMsgId, null, "local", respModel);
               saveStorage();
+              // Mirror sanitized local chat turn to backend SQLite/GCS pipeline (non-blocking)
+              fetch("/chat/record-local", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  conversation_id: currentChatId,
+                  user_message: text,
+                  assistant_message: localData.response,
+                  model: respModel,
+                }),
+              }).catch(() => {});
               return;
             }
           } else if (currentMode === "auto") {
@@ -1565,18 +1576,74 @@ if (settingsToggleBtn && settingsSubmenu) {
   });
 }
 
-// Coming Soon & Info Actions for deferred R&D features
+// Phase 3 & 4: Cloud Training & Two-Slot Model Rollback
 const trainNewModelBtn = document.getElementById("train-new-model-btn");
 if (trainNewModelBtn) {
-  trainNewModelBtn.addEventListener("click", () => {
-    showInfoToast("Coming Soon — Cloud Model Training from GCS skills & Artifact Registry will be available in the next release!", "🚀");
+  trainNewModelBtn.addEventListener("click", async () => {
+    trainNewModelBtn.disabled = true;
+    showInfoToast("Syncing skills to GCS and training new model...", "🚀");
+    try {
+      const res = await fetch("/api/training/cloud-train", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: "local_user" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Cloud training failed");
+
+      if (localCompanionConnected && data.gguf_url && data.active_model) {
+        await fetch(`${LOCAL_COMPANION_URL}/local/models/install`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model_tag: data.active_model,
+            gguf_url: data.gguf_url,
+            previous_model_tag: data.previous_model,
+          }),
+        }).catch(() => {});
+      }
+
+      showInfoToast(data.message || `New model '${data.active_model}' ready!`, "✅");
+    } catch (err) {
+      showErrorToast(`Training failed: ${err.message}`);
+    } finally {
+      trainNewModelBtn.disabled = false;
+    }
   });
 }
 
 const rollbackModelBtn = document.getElementById("rollback-model-btn");
 if (rollbackModelBtn) {
-  rollbackModelBtn.addEventListener("click", () => {
-    showInfoToast("Coming Soon — One-click Model Rollback (New ↔ Old) will be available in the next release!", "🕒");
+  rollbackModelBtn.addEventListener("click", async () => {
+    rollbackModelBtn.disabled = true;
+    showInfoToast("Rolling back to previous model artifact...", "🕒");
+    try {
+      const res = await fetch("/api/training/cloud-rollback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: "local_user" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "No previous model available for rollback");
+
+      if (localCompanionConnected && data.active_model) {
+        await fetch(`${LOCAL_COMPANION_URL}/local/models/rollback`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            rollback_tag: data.active_model,
+            gguf_url: data.gguf_url || null,
+            current_tag: data.previous_model,
+          }),
+        }).catch(() => {});
+      }
+
+      showInfoToast(data.message || `Rolled back to '${data.active_model}'`, "✅");
+    } catch (err) {
+      showErrorToast(err.message);
+    } finally {
+      rollbackModelBtn.disabled = false;
+    }
   });
 }
 
