@@ -115,6 +115,33 @@ async def get_index():
     return FileResponse(index_file)
 
 
+@app.get("/api/companion/download", summary="Download Local Laptop Companion Package")
+async def download_companion_package():
+    """Packages the local Ollama companion software into a downloadable ZIP archive."""
+    import io
+    import zipfile
+    from fastapi.responses import StreamingResponse
+    from app.config.settings import PROJECT_ROOT
+
+    companion_dir = PROJECT_ROOT / "companion"
+    if not companion_dir.exists():
+        raise HTTPException(status_code=404, detail="Companion package not found.")
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for file_path in sorted(companion_dir.rglob("*")):
+            if file_path.is_file() and ".venv" not in file_path.parts and "__pycache__" not in file_path.parts:
+                arcname = f"own-ai-companion/{file_path.relative_to(companion_dir)}"
+                zf.write(file_path, arcname)
+    buf.seek(0)
+
+    return StreamingResponse(
+        buf,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="own-ai-companion.zip"'},
+    )
+
+
 @app.get("/health", response_model=HealthResponse, summary="Health Check")
 async def get_health():
     is_connected = await ollama_client.check_health()

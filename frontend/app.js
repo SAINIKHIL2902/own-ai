@@ -1594,6 +1594,14 @@ if (aboutBtn) {
   });
 }
 
+const downloadCompanionBtn = document.getElementById("download-companion-btn");
+if (downloadCompanionBtn) {
+  downloadCompanionBtn.addEventListener("click", () => {
+    showInfoToast("Downloading own-ai-companion.zip — unzip and run ./run_companion.sh (or run_companion.bat) to connect local Ollama!", "⬇️");
+    window.location.href = "/api/companion/download";
+  });
+}
+
 // 4K High-DPI 3D Mobius Chrome Infinity Renderer
 function initHeroInfinityCanvas() {
   const canvas = document.getElementById("hero-infinity-canvas");

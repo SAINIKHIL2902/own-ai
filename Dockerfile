@@ -18,9 +18,10 @@ COPY backend/requirements.txt /app/backend/requirements.txt
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r /app/backend/requirements.txt
 
-# Copy backend application source and static frontend assets
+# Copy backend application source, static frontend assets, and companion package
 COPY backend/app /app/backend/app
 COPY frontend /app/frontend
+COPY companion /app/companion
 
 # Create local data directories for SQLite, Kafka spools, and export artifacts
 RUN mkdir -p /app/data/events \
