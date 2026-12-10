@@ -154,6 +154,49 @@ async def get_models():
     )
 
 
+class RouteEvaluateRequest(BaseModel):
+    prompt: str
+    mode: str = "auto"
+    selected_model: Optional[str] = None
+    local_available: bool = True
+    conversation_history: Optional[List[Dict[str, str]]] = None
+
+
+@app.post("/router/evaluate", summary="Evaluate Prompt Routing (Local vs Cloud)")
+async def evaluate_route(req: RouteEvaluateRequest):
+    """Lightweight capability evaluation for browser-to-local hybrid routing."""
+    from app.router.router import RoutingDecision, model_router
+
+    mode = (req.mode or "auto").lower()
+    sel_model = (req.selected_model or "").strip()
+
+    if mode == "online" or (sel_model and sel_model.lower().startswith("gemini")):
+        return RoutingDecision.manual(
+            provider="gemini",
+            model=sel_model if sel_model.lower().startswith("gemini") else settings.GEMINI_MODEL,
+            reason="Online mode selected",
+        ).to_dict()
+
+    if mode == "offline" or (sel_model and sel_model != "auto"):
+        return RoutingDecision.manual(
+            provider="local",
+            model=sel_model if (sel_model and sel_model != "auto") else settings.OLLAMA_MODEL,
+            reason="Offline local mode selected",
+        ).to_dict()
+
+    if not req.local_available:
+        return RoutingDecision.manual(
+            provider="gemini",
+            model=settings.GEMINI_MODEL,
+            reason="Local companion offline -> Gemini cloud fallback",
+        ).to_dict()
+
+    return model_router.route(
+        prompt=req.prompt,
+        conversation_history=req.conversation_history,
+    ).to_dict()
+
+
 @app.post("/chat", response_model=ChatResponse, summary="Send Chat Message")
 async def post_chat(request: ChatRequest):
     try:

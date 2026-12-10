@@ -8,6 +8,31 @@ let selectedModelOverride = localStorage.getItem("own_ai_selected_model") || "au
 let cachedLocalModels = ["llama3.2:1b"];
 let cachedOnlineModels = ["gemini-3.5-flash-lite"];
 
+// Phase 1 Extension: Local Laptop Companion Bridge (127.0.0.1:11435)
+const LOCAL_COMPANION_URL = "http://127.0.0.1:11435";
+let localCompanionConnected = false;
+let localCompanionModel = null;
+
+async function probeLocalCompanion() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 900);
+  try {
+    const res = await fetch(`${LOCAL_COMPANION_URL}/local/health`, {
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error("Companion unavailable");
+    const data = await res.json();
+    localCompanionConnected = Boolean(data.ollama_connected || data.ready);
+    localCompanionModel = data.active_model || null;
+  } catch (err) {
+    localCompanionConnected = false;
+    localCompanionModel = null;
+  } finally {
+    clearTimeout(timer);
+  }
+  return localCompanionConnected;
+}
+
 // DOM Elements
 const sidebar = document.getElementById("sidebar");
 const sidebarCloseBtn = document.getElementById("sidebar-close-btn");
@@ -434,13 +459,67 @@ async function handleSendMessage() {
   showThinking();
 
   try {
+    let effectiveMode = currentMode;
+
+    // Phase 1 Hybrid Routing: Check Laptop Companion first when Auto or Offline
+    if (currentMode !== "online" && localCompanionConnected) {
+      try {
+        const evalRes = await fetch("/router/evaluate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt: text,
+            mode: currentMode,
+            selected_model: selectedModelOverride !== "auto" ? selectedModelOverride : null,
+            local_available: true,
+            conversation_history: chat.messages.slice(-6).map((m) => ({ role: m.role, content: m.content })),
+          }),
+        });
+        if (evalRes.ok) {
+          const decision = await evalRes.json();
+          if (decision.selected_provider === "local") {
+            const localRes = await fetch(`${LOCAL_COMPANION_URL}/local/chat`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                model: decision.selected_model || localCompanionModel,
+                messages: chat.messages.map((m) => ({ role: m.role, content: m.content })),
+              }),
+            });
+            if (localRes.ok) {
+              removeThinking();
+              const localData = await localRes.json();
+              const asstMsgId = localData.message_id || ("msg_" + Math.random().toString(36).substr(2, 9));
+              const respModel = localData.model || decision.selected_model || activeModel;
+              chat.messages.push({
+                id: asstMsgId,
+                role: "assistant",
+                content: localData.response,
+                provider: "local",
+                model: respModel,
+              });
+              appendMessageToDOM("assistant", localData.response, true, asstMsgId, null, "local", respModel);
+              saveStorage();
+              return;
+            }
+          } else if (currentMode === "auto") {
+            effectiveMode = "online";
+          }
+        }
+      } catch (localErr) {
+        if (currentMode === "auto") {
+          effectiveMode = "online";
+        }
+      }
+    }
+
     const response = await fetch("/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         conversation_id: currentChatId,
         messages: chat.messages.map((m) => ({ role: m.role, content: m.content })),
-        mode: currentMode,
+        mode: effectiveMode,
         model: selectedModelOverride !== "auto" ? selectedModelOverride : null,
       }),
     });
@@ -498,16 +577,20 @@ async function handleSendMessage() {
 async function pollHealth() {
   const ollamaPillDot = document.getElementById("ollama-pill-dot");
   const ollamaPillText = document.getElementById("ollama-pill-text");
-  try {
-    const res = await fetch("/health");
-    if (!res.ok) throw new Error("Health check failed");
-    const data = await res.json();
-    if (data.ollama_connected) {
+  const [backendResult] = await Promise.allSettled([
+    fetch("/health").then((r) => (r.ok ? r.json() : Promise.reject(new Error("Health check failed")))),
+    probeLocalCompanion(),
+  ]);
+
+  if (backendResult.status === "fulfilled") {
+    const data = backendResult.value;
+    const isLocalReady = localCompanionConnected || data.ollama_connected;
+    if (isLocalReady) {
       statusDot.className = "status-dot online";
-      statusText.textContent = "Ollama Online";
+      statusText.textContent = localCompanionConnected ? "Laptop Ollama Online" : "Ollama Online";
       if (ollamaPillDot) ollamaPillDot.className = "pill-status-dot online";
       if (ollamaPillText) {
-        ollamaPillText.textContent = "Connected";
+        ollamaPillText.textContent = localCompanionConnected ? "Laptop Connected" : "Connected";
         ollamaPillText.classList.remove("offline");
       }
     } else {
@@ -519,7 +602,7 @@ async function pollHealth() {
         ollamaPillText.classList.add("offline");
       }
     }
-  } catch (err) {
+  } else {
     statusDot.className = "status-dot offline";
     statusText.textContent = "Backend Offline";
     if (ollamaPillDot) ollamaPillDot.className = "pill-status-dot offline";
