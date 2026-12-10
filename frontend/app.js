@@ -1511,9 +1511,180 @@ if (aboutBtn) {
   });
 }
 
+// 4K High-DPI 3D Mobius Chrome Infinity Renderer
+function initHeroInfinityCanvas() {
+  const canvas = document.getElementById("hero-infinity-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const cssW = 280;
+  const cssH = 145;
+  const dpr = Math.min(Math.max(window.devicePixelRatio || 2, 3), 4);
+  canvas.width = cssW * dpr;
+  canvas.height = cssH * dpr;
+
+  const SEGMENTS = 320;
+  const cx = cssW / 2;
+  const cy = cssH / 2 + 2;
+  const scaleX = 96;
+  const scaleY = 66;
+  const depthZ = 22;
+
+  function curvePoint(t) {
+    const s = Math.sin(t);
+    const c = Math.cos(t);
+    const denom = 1 + s * s;
+    const x = (scaleX * c) / denom;
+    const y = (scaleY * s * c) / denom;
+    const z = depthZ * s;
+    return { x, y, z };
+  }
+
+  function drawStarGlint(x, y, radius, alpha) {
+    if (alpha <= 0.02) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = alpha;
+
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, radius * 1.4);
+    glow.addColorStop(0, "rgba(255,255,255,0.95)");
+    glow.addColorStop(0.35, "rgba(220,235,255,0.45)");
+    glow.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 1.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 4-point crisp star flare
+    ctx.fillStyle = "rgba(255,255,255,0.95)";
+    for (let rot = 0; rot < 2; rot++) {
+      ctx.save();
+      ctx.rotate((rot * Math.PI) / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, -radius);
+      ctx.quadraticCurveTo(1.2, -1.2, radius * 0.22, 0);
+      ctx.quadraticCurveTo(1.2, 1.2, 0, radius);
+      ctx.quadraticCurveTo(-1.2, 1.2, -radius * 0.22, 0);
+      ctx.quadraticCurveTo(-1.2, -1.2, 0, -radius);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  let startTime = performance.now();
+
+  function render(now) {
+    const elapsed = (now - startTime) * 0.001;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    // Traveling specular light angle around the 3D Mobius loop
+    const shinePhase = (elapsed * 0.9) % (Math.PI * 2);
+
+    const quads = [];
+    for (let i = 0; i < SEGMENTS; i++) {
+      const t0 = (i / SEGMENTS) * Math.PI * 2;
+      const t1 = ((i + 1.15) / SEGMENTS) * Math.PI * 2; // slight overlap avoids hairline seams
+
+      const p0 = curvePoint(t0);
+      const p1 = curvePoint(t1);
+
+      // Tangent vector
+      const tx = p1.x - p0.x;
+      const ty = p1.y - p0.y;
+      const tLen = Math.hypot(tx, ty) || 1;
+      const nx = -ty / tLen;
+      const ny = tx / tLen;
+
+      // Variable ribbon width & Mobius twist
+      const twist0 = Math.cos(t0 * 0.5 + 0.4);
+      const twist1 = Math.cos(t1 * 0.5 + 0.4);
+      const w0 = 11.5 + 4.5 * Math.abs(Math.cos(t0));
+      const w1 = 11.5 + 4.5 * Math.abs(Math.cos(t1));
+
+      // 3D normal approximation for metallic chrome shading
+      const zNorm = Math.sin(t0) * 0.65 + twist0 * 0.35;
+      const keyLight = Math.max(0, Math.cos(t0 * 2 - 0.6) * 0.55 + 0.45);
+      const travelDist = Math.cos(t0 - shinePhase);
+      const travelSpec = Math.pow(Math.max(0, travelDist), 10);
+
+      // Brushed metallic silver luminance (gunmetal -> bright chrome)
+      const baseLum = 42 + 155 * keyLight + 38 * zNorm + 75 * travelSpec;
+      const lum = Math.max(22, Math.min(255, Math.round(baseLum)));
+      const b = Math.min(255, lum + (travelSpec > 0.2 ? 8 : 2));
+
+      const x0a = cx + p0.x + nx * w0;
+      const y0a = cy + p0.y + ny * w0;
+      const x0b = cx + p0.x - nx * w0;
+      const y0b = cy + p0.y - ny * w0;
+
+      const x1a = cx + p1.x + nx * w1;
+      const y1a = cy + p1.y + ny * w1;
+      const x1b = cx + p1.x - nx * w1;
+      const y1b = cy + p1.y - ny * w1;
+
+      quads.push({
+        z: (p0.z + p1.z) * 0.5,
+        pts: [
+          [x0a, y0a],
+          [x1a, y1a],
+          [x1b, y1b],
+          [x0b, y0b],
+        ],
+        fill: `rgb(${lum}, ${lum}, ${b})`,
+        highlight: travelSpec,
+        nx,
+        ny,
+        mx: cx + (p0.x + p1.x) * 0.5,
+        my: cy + (p0.y + p1.y) * 0.5,
+        w: (w0 + w1) * 0.5,
+      });
+    }
+
+    // Painter's algorithm depth sort (back-to-front for true 3D crossing)
+    quads.sort((a, b) => a.z - b.z);
+
+    for (const q of quads) {
+      const grad = ctx.createLinearGradient(
+        q.mx - q.nx * q.w,
+        q.my - q.ny * q.w,
+        q.mx + q.nx * q.w,
+        q.my + q.ny * q.w
+      );
+      grad.addColorStop(0, "rgba(28, 31, 37, 0.98)");
+      grad.addColorStop(0.28, q.fill);
+      grad.addColorStop(0.52, q.highlight > 0.15 ? "#ffffff" : q.fill);
+      grad.addColorStop(0.82, q.fill);
+      grad.addColorStop(1, "rgba(22, 24, 30, 0.98)");
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(q.pts[0][0], q.pts[0][1]);
+      ctx.lineTo(q.pts[1][0], q.pts[1][1]);
+      ctx.lineTo(q.pts[2][0], q.pts[2][1]);
+      ctx.lineTo(q.pts[3][0], q.pts[3][1]);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Top-left & top-right chrome star glints pulsing smoothly
+    const glint1 = 0.45 + 0.55 * Math.pow(Math.max(0, Math.cos(shinePhase - 2.35)), 4);
+    const glint2 = 0.45 + 0.55 * Math.pow(Math.max(0, Math.cos(shinePhase - 0.78)), 4);
+    drawStarGlint(cx - 56, cy - 28, 12, glint1);
+    drawStarGlint(cx + 56, cy - 28, 13, glint2);
+
+    requestAnimationFrame(render);
+  }
+
+  requestAnimationFrame(render);
+}
+
 // Init
 initStorage();
 initModeSelectorListeners();
+initHeroInfinityCanvas();
 pollHealth();
 loadModels();
 loadSkills();

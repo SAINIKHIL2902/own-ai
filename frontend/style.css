@@ -632,46 +632,23 @@ html, body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 10px;
-  padding: 16px 32px;
-  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.03) 42%, rgba(7, 7, 9, 0) 72%);
+  margin-bottom: 6px;
+  padding: 6px 16px;
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.025) 45%, rgba(7, 7, 9, 0) 72%);
   overflow: visible;
-  animation: auraBreath 6s ease-in-out infinite;
 }
 
-@keyframes auraBreath {
-  0%, 100% {
-    filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.14));
-  }
-  50% {
-    filter: drop-shadow(0 0 30px rgba(255, 255, 255, 0.28));
-  }
+.hero-infinity-canvas {
+  width: 280px;
+  height: 145px;
+  display: block;
+  pointer-events: none;
 }
 
 .infinity-sm {
   width: 34px;
   height: 18px;
   filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.35));
-}
-
-.infinity-hero {
-  width: 224px;
-  height: 112px;
-  filter: drop-shadow(0 16px 26px rgba(0, 0, 0, 0.92));
-  transform: perspective(700px) rotateX(6deg);
-}
-
-.infinity-liquid-flow {
-  animation: eternalSilverFlow 4.2s linear infinite;
-}
-
-@keyframes eternalSilverFlow {
-  from {
-    stroke-dashoffset: 1000;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
 }
 
 .welcome-title {
