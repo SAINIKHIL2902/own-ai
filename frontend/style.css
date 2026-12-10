@@ -636,6 +636,16 @@ html, body {
   padding: 16px 32px;
   background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.03) 42%, rgba(7, 7, 9, 0) 72%);
   overflow: visible;
+  animation: auraBreath 6s ease-in-out infinite;
+}
+
+@keyframes auraBreath {
+  0%, 100% {
+    filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.14));
+  }
+  50% {
+    filter: drop-shadow(0 0 30px rgba(255, 255, 255, 0.28));
+  }
 }
 
 .infinity-sm {
@@ -645,10 +655,23 @@ html, body {
 }
 
 .infinity-hero {
-  width: 210px;
-  height: 105px;
-  filter: drop-shadow(0 0 28px rgba(255, 255, 255, 0.22)) drop-shadow(0 14px 24px rgba(0, 0, 0, 0.9));
-  transform: perspective(650px) rotateX(8deg);
+  width: 224px;
+  height: 112px;
+  filter: drop-shadow(0 16px 26px rgba(0, 0, 0, 0.92));
+  transform: perspective(700px) rotateX(6deg);
+}
+
+.infinity-liquid-flow {
+  animation: eternalSilverFlow 4.2s linear infinite;
+}
+
+@keyframes eternalSilverFlow {
+  from {
+    stroke-dashoffset: 1000;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 .welcome-title {
