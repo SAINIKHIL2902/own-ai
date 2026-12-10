@@ -1640,10 +1640,22 @@ function initHeroInfinityCanvas() {
       const keyLight = Math.max(0, Math.cos(t0 * 2 - 0.6) * 0.5 + 0.45);
       const activeGlow = snakeIntensity * (0.85 + 0.4 * surgePulse);
 
-      // Brushed metallic silver luminance (dark gunmetal base -> bright chrome snake)
-      const baseLum = 28 + 95 * keyLight + 25 * zNorm + 135 * activeGlow + (isHead ? 45 : 0);
-      const lum = Math.max(20, Math.min(255, Math.round(baseLum)));
-      const b = Math.min(255, lum + (activeGlow > 0.3 ? 10 : 2));
+      // Brushed metallic silver luminance (adapts cleanly to Dark Obsidian vs Light Frost mode)
+      const isLight = document.body.classList.contains("theme-light");
+      let lum, b, edgeColor, midHighlight;
+      if (isLight) {
+        const baseLum = 78 + 90 * keyLight + 32 * zNorm + 85 * activeGlow + (isHead ? 30 : 0);
+        lum = Math.max(55, Math.min(252, Math.round(baseLum)));
+        b = Math.min(255, lum + 12);
+        edgeColor = "rgba(51, 65, 85, 0.96)";
+        midHighlight = activeGlow > 0.28 ? "#ffffff" : `rgb(${lum}, ${lum + 3}, ${b})`;
+      } else {
+        const baseLum = 28 + 95 * keyLight + 25 * zNorm + 135 * activeGlow + (isHead ? 45 : 0);
+        lum = Math.max(20, Math.min(255, Math.round(baseLum)));
+        b = Math.min(255, lum + (activeGlow > 0.3 ? 10 : 2));
+        edgeColor = "rgba(28, 31, 37, 0.98)";
+        midHighlight = activeGlow > 0.15 ? "#ffffff" : `rgb(${lum}, ${lum}, ${b})`;
+      }
 
       const x0a = cx + p0.x + nx * w0;
       const y0a = cy + p0.y + ny * w0;
@@ -1664,6 +1676,8 @@ function initHeroInfinityCanvas() {
           [x0b, y0b],
         ],
         fill: `rgb(${lum}, ${lum}, ${b})`,
+        edgeColor,
+        midHighlight,
         highlight: activeGlow,
         nx,
         ny,
@@ -1683,11 +1697,11 @@ function initHeroInfinityCanvas() {
         q.mx + q.nx * q.w,
         q.my + q.ny * q.w
       );
-      grad.addColorStop(0, "rgba(28, 31, 37, 0.98)");
+      grad.addColorStop(0, q.edgeColor);
       grad.addColorStop(0.28, q.fill);
-      grad.addColorStop(0.52, q.highlight > 0.15 ? "#ffffff" : q.fill);
+      grad.addColorStop(0.52, q.midHighlight);
       grad.addColorStop(0.82, q.fill);
-      grad.addColorStop(1, "rgba(22, 24, 30, 0.98)");
+      grad.addColorStop(1, q.edgeColor);
 
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -1711,7 +1725,34 @@ function initHeroInfinityCanvas() {
   requestAnimationFrame(render);
 }
 
+// Theme Mode (Dark Obsidian vs Day Frost)
+function applyTheme(theme) {
+  const isLight = theme === "light";
+  document.body.classList.toggle("theme-light", isLight);
+  localStorage.setItem("own_ai_theme", isLight ? "light" : "dark");
+
+  const sunIcon = document.querySelector(".theme-icon-sun");
+  const moonIcon = document.querySelector(".theme-icon-moon");
+  const label = document.getElementById("theme-toggle-label");
+  if (sunIcon) sunIcon.style.display = isLight ? "none" : "inline";
+  if (moonIcon) moonIcon.style.display = isLight ? "inline" : "none";
+  if (label) label.textContent = isLight ? "Night" : "Day";
+}
+
+function initThemeToggle() {
+  const savedTheme = localStorage.getItem("own_ai_theme") || "dark";
+  applyTheme(savedTheme);
+  const toggleBtn = document.getElementById("theme-toggle-btn");
+  if (toggleBtn) {
+    toggleBtn.addEventListener("click", () => {
+      const next = document.body.classList.contains("theme-light") ? "dark" : "light";
+      applyTheme(next);
+    });
+  }
+}
+
 // Init
+initThemeToggle();
 initStorage();
 initModeSelectorListeners();
 initHeroInfinityCanvas();
