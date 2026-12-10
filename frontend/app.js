@@ -1580,13 +1580,35 @@ function initHeroInfinityCanvas() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
 
-    // Traveling specular light angle around the 3D Mobius loop
-    const shinePhase = (elapsed * 0.9) % (Math.PI * 2);
+    const TWO_PI = Math.PI * 2;
+    const CYCLE = 8.0; // seconds: grow skills -> full loop trained -> reset for new model
+    const phase = (elapsed % CYCLE) / CYCLE;
+    const minLen = 0.45; // initial spark length
+
+    let snakeLen = minLen;
+    let surgePulse = 0;
+    if (phase < 0.72) {
+      // Smooth growth as skills fill the loop
+      const p = phase / 0.72;
+      const eased = 0.5 - 0.5 * Math.cos(Math.PI * p);
+      snakeLen = minLen + (TWO_PI - minLen) * eased;
+    } else if (phase < 0.84) {
+      // Full loop reached: training surge peak
+      snakeLen = TWO_PI;
+      surgePulse = Math.sin(((phase - 0.72) / 0.12) * Math.PI);
+    } else {
+      // Smoothly reset back to initial length for the new model
+      const p = (phase - 0.84) / 0.16;
+      const eased = 0.5 - 0.5 * Math.cos(Math.PI * p);
+      snakeLen = TWO_PI - (TWO_PI - minLen) * eased;
+    }
+
+    const headAngle = (elapsed * 2.1) % TWO_PI;
 
     const quads = [];
     for (let i = 0; i < SEGMENTS; i++) {
-      const t0 = (i / SEGMENTS) * Math.PI * 2;
-      const t1 = ((i + 1.15) / SEGMENTS) * Math.PI * 2; // slight overlap avoids hairline seams
+      const t0 = (i / SEGMENTS) * TWO_PI;
+      const t1 = ((i + 1.15) / SEGMENTS) * TWO_PI; // slight overlap avoids hairline seams
 
       const p0 = curvePoint(t0);
       const p1 = curvePoint(t1);
@@ -1600,20 +1622,28 @@ function initHeroInfinityCanvas() {
 
       // Variable ribbon width & Mobius twist
       const twist0 = Math.cos(t0 * 0.5 + 0.4);
-      const twist1 = Math.cos(t1 * 0.5 + 0.4);
       const w0 = 11.5 + 4.5 * Math.abs(Math.cos(t0));
       const w1 = 11.5 + 4.5 * Math.abs(Math.cos(t1));
 
+      // Snake coverage & glowing head along the loop
+      const behind = (((headAngle - t0) % TWO_PI) + TWO_PI) % TWO_PI;
+      let snakeIntensity = 0;
+      let isHead = false;
+      if (behind <= snakeLen) {
+        const pos = 1 - behind / snakeLen; // 1.0 at head -> 0.0 at tail
+        snakeIntensity = 0.28 + 0.72 * Math.pow(pos, 0.55);
+        if (behind < 0.14 && snakeLen < TWO_PI * 0.96) isHead = true;
+      }
+
       // 3D normal approximation for metallic chrome shading
       const zNorm = Math.sin(t0) * 0.65 + twist0 * 0.35;
-      const keyLight = Math.max(0, Math.cos(t0 * 2 - 0.6) * 0.55 + 0.45);
-      const travelDist = Math.cos(t0 - shinePhase);
-      const travelSpec = Math.pow(Math.max(0, travelDist), 10);
+      const keyLight = Math.max(0, Math.cos(t0 * 2 - 0.6) * 0.5 + 0.45);
+      const activeGlow = snakeIntensity * (0.85 + 0.4 * surgePulse);
 
-      // Brushed metallic silver luminance (gunmetal -> bright chrome)
-      const baseLum = 42 + 155 * keyLight + 38 * zNorm + 75 * travelSpec;
-      const lum = Math.max(22, Math.min(255, Math.round(baseLum)));
-      const b = Math.min(255, lum + (travelSpec > 0.2 ? 8 : 2));
+      // Brushed metallic silver luminance (dark gunmetal base -> bright chrome snake)
+      const baseLum = 28 + 95 * keyLight + 25 * zNorm + 135 * activeGlow + (isHead ? 45 : 0);
+      const lum = Math.max(20, Math.min(255, Math.round(baseLum)));
+      const b = Math.min(255, lum + (activeGlow > 0.3 ? 10 : 2));
 
       const x0a = cx + p0.x + nx * w0;
       const y0a = cy + p0.y + ny * w0;
@@ -1634,7 +1664,7 @@ function initHeroInfinityCanvas() {
           [x0b, y0b],
         ],
         fill: `rgb(${lum}, ${lum}, ${b})`,
-        highlight: travelSpec,
+        highlight: activeGlow,
         nx,
         ny,
         mx: cx + (p0.x + p1.x) * 0.5,
@@ -1669,11 +1699,11 @@ function initHeroInfinityCanvas() {
       ctx.fill();
     }
 
-    // Top-left & top-right chrome star glints pulsing smoothly
-    const glint1 = 0.45 + 0.55 * Math.pow(Math.max(0, Math.cos(shinePhase - 2.35)), 4);
-    const glint2 = 0.45 + 0.55 * Math.pow(Math.max(0, Math.cos(shinePhase - 0.78)), 4);
-    drawStarGlint(cx - 56, cy - 28, 12, glint1);
-    drawStarGlint(cx + 56, cy - 28, 13, glint2);
+    // Top-left & top-right chrome star glints pulsing with the snake & training surge
+    const glint1 = Math.min(1, 0.35 + 0.45 * Math.pow(Math.max(0, Math.cos(headAngle - 2.35)), 4) + 0.45 * surgePulse);
+    const glint2 = Math.min(1, 0.35 + 0.45 * Math.pow(Math.max(0, Math.cos(headAngle - 0.78)), 4) + 0.45 * surgePulse);
+    drawStarGlint(cx - 56, cy - 28, 12 + 3 * surgePulse, glint1);
+    drawStarGlint(cx + 56, cy - 28, 13 + 3 * surgePulse, glint2);
 
     requestAnimationFrame(render);
   }
