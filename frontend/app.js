@@ -119,6 +119,21 @@ function createNewChat() {
   chatTextarea.focus();
 }
 
+const chatScrollPositions = {};
+let isUserNearBottom = true;
+let activeAbortController = null;
+const stopButton = document.getElementById("stop-button");
+const scrollToBottomBtn = document.getElementById("scroll-to-bottom-btn");
+
+function setGeneratingState(generating) {
+  isGenerating = generating;
+  if (sendButton && stopButton) {
+    sendButton.style.display = generating ? "none" : "inline-flex";
+    stopButton.style.display = generating ? "inline-flex" : "none";
+    sendButton.disabled = generating || chatTextarea.value.trim().length === 0;
+  }
+}
+
 function renderHistory() {
   historyList.innerHTML = "";
   if (chats.length === 0 || (chats.length === 1 && chats[0].messages.length === 0)) {
@@ -135,6 +150,9 @@ function renderHistory() {
     item.title = chat.title;
     item.addEventListener("click", () => {
       if (currentChatId !== chat.id) {
+        if (currentChatId && messagesViewport) {
+          chatScrollPositions[currentChatId] = messagesViewport.scrollTop;
+        }
         currentChatId = chat.id;
         renderHistory();
         renderCurrentChat();
@@ -149,94 +167,226 @@ function renderCurrentChat() {
   conversationStream.innerHTML = "";
 
   if (!chat || chat.messages.length === 0) {
-    welcomeContainer.style.display = "block";
+    document.body.classList.remove("has-active-chat");
+    welcomeContainer.style.display = "flex";
     conversationStream.style.display = "none";
+    if (scrollToBottomBtn) scrollToBottomBtn.style.display = "none";
   } else {
+    document.body.classList.add("has-active-chat");
     welcomeContainer.style.display = "none";
     conversationStream.style.display = "flex";
     chat.messages.forEach((msg) => {
       appendMessageToDOM(msg.role, msg.content, false, msg.id, msg.feedback, msg.provider, msg.model);
     });
-    scrollToBottom();
+    if (chatScrollPositions[chat.id] !== undefined) {
+      messagesViewport.scrollTop = chatScrollPositions[chat.id];
+    } else {
+      scrollToBottom(true);
+    }
+    updateScrollButtonVisibility();
   }
 }
 
-// Markdown Parser (100% Offline & Pure JS)
+// Lucide Outline SVG Icons (16-18px, consistent stroke-width)
+const LUCIDE_ICONS = {
+  infinity: `<svg viewBox="0 0 120 60" width="18" height="10" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M34,14 C19,14 10,22 10,30 C10,38 19,46 34,46 C48,46 56,34 60,30 C64,26 72,14 86,14 C101,14 110,22 110,30 C110,38 101,46 86,46 C72,46 64,34 60,30 C56,26 48,14 34,14 Z"/></svg>`,
+  copy: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`,
+  check: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`,
+  thumbsUp: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>`,
+  thumbsDown: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>`,
+  refresh: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>`,
+  volume2: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+  ellipsis: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>`,
+  pencil: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>`,
+};
+
+// Advanced GFM Markdown + Highlight.js + KaTeX + DOMPurify Renderer (100% Offline)
 function escapeHtml(text) {
   const div = document.createElement("div");
   div.textContent = text;
   return div.innerHTML;
 }
 
-function formatMarkdown(rawText) {
-  if (!rawText) return "";
-
-  // 1. Code blocks with ```lang ... ```
-  const codeBlockRegex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
-  let formatted = rawText.replace(codeBlockRegex, (match, lang, code) => {
-    const language = lang.trim() || "code";
-    const escapedCode = escapeHtml(code.trimEnd());
-    return `
-      <div class="code-block-container">
-        <div class="code-block-header">
-          <span>${escapeHtml(language)}</span>
-          <button class="copy-code-btn" onclick="copyCodeFromBlock(this)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-            </svg>
-            <span>Copy code</span>
-          </button>
-        </div>
-        <pre class="code-block-body"><code>${escapedCode}</code></pre>
-      </div>
-    `;
-  });
-
-  // 2. Inline code `code`
-  formatted = formatted.replace(/`([^`]+)`/g, (match, code) => {
-    return `<code class="inline-code">${escapeHtml(code)}</code>`;
-  });
-
-  // 3. Bold **text**
-  formatted = formatted.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-
-  // 4. Paragraphs and linebreaks
-  const paragraphs = formatted.split(/\n\n+/);
-  return paragraphs
-    .map((p) => {
-      p = p.trim();
-      if (!p) return "";
-      if (p.startsWith("<div class=\"code-block-container\"")) return p;
-      return `<p>${p.replace(/\n/g, "<br/>")}</p>`;
-    })
-    .join("");
+function balanceIncompleteFences(text) {
+  const fenceMatches = text.match(/^```/gm);
+  if (fenceMatches && fenceMatches.length % 2 === 1) {
+    return `${text}\n\`\`\``;
+  }
+  return text;
 }
 
-// Copy Code Block Handler
-window.copyCodeFromBlock = function (btn) {
-  const pre = btn.closest(".code-block-container").querySelector("pre code");
-  if (pre) {
-    navigator.clipboard.writeText(pre.innerText).then(() => {
-      const span = btn.querySelector("span");
-      const original = span.textContent;
-      span.textContent = "Copied!";
-      setTimeout(() => {
-        span.textContent = original;
-      }, 2000);
+function renderCodeBlockHtml(code, lang) {
+  const cleanLang = (lang || "").trim().toLowerCase() || "text";
+  let highlighted = escapeHtml(code);
+  if (window.hljs) {
+    try {
+      if (cleanLang !== "text" && window.hljs.getLanguage(cleanLang)) {
+        highlighted = window.hljs.highlight(code, { language: cleanLang, ignoreIllegals: true }).value;
+      } else if (cleanLang !== "text") {
+        highlighted = window.hljs.highlightAuto(code).value;
+      }
+    } catch (e) {
+      highlighted = escapeHtml(code);
+    }
+  }
+  return `
+    <div class="code-block-container">
+      <div class="code-block-header">
+        <span class="code-lang-label">${escapeHtml(cleanLang)}</span>
+        <button type="button" class="copy-code-btn" aria-label="Copy code" title="Copy code">
+          ${LUCIDE_ICONS.copy}
+          <span>Copy code</span>
+        </button>
+      </div>
+      <pre class="code-block-body"><code class="hljs language-${escapeHtml(cleanLang)}">${highlighted}</code></pre>
+    </div>
+  `;
+}
+
+let markedConfigured = false;
+function ensureMarkedConfigured() {
+  if (markedConfigured || !window.marked) return;
+  const renderer = new window.marked.Renderer();
+  renderer.code = function (codeOrToken, infostring) {
+    // Support both marked v12 object token and legacy (code, lang) signature
+    if (typeof codeOrToken === "object" && codeOrToken !== null) {
+      return renderCodeBlockHtml(codeOrToken.text || "", codeOrToken.lang || "");
+    }
+    return renderCodeBlockHtml(String(codeOrToken || ""), infostring || "");
+  };
+  renderer.table = function (headerOrToken, body) {
+    if (typeof headerOrToken === "object" && headerOrToken !== null) {
+      const ths = (headerOrToken.header || [])
+        .map((cell) => `<th>${window.marked.parseInline(cell.text || "")}</th>`)
+        .join("");
+      const trs = (headerOrToken.rows || [])
+        .map((row) => `<tr>${row.map((cell) => `<td>${window.marked.parseInline(cell.text || "")}</td>`).join("")}</tr>`)
+        .join("");
+      return `<div class="table-scroll-wrap"><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
+    }
+    return `<div class="table-scroll-wrap"><table><thead>${headerOrToken}</thead><tbody>${body}</tbody></table></div>`;
+  };
+  renderer.link = function (hrefOrToken, title, text) {
+    const href = typeof hrefOrToken === "object" ? hrefOrToken.href : hrefOrToken;
+    const linkTitle = typeof hrefOrToken === "object" ? hrefOrToken.title : title;
+    const linkText = typeof hrefOrToken === "object" ? (hrefOrToken.text || href) : text;
+    const safeHref = escapeHtml(href || "#");
+    const titleAttr = linkTitle ? ` title="${escapeHtml(linkTitle)}"` : "";
+    return `<a href="${safeHref}"${titleAttr} target="_blank" rel="noopener noreferrer">${linkText}</a>`;
+  };
+  window.marked.setOptions({
+    gfm: true,
+    breaks: true,
+    renderer,
+  });
+  markedConfigured = true;
+}
+
+function renderMathPlaceholders(rawText) {
+  const mathTokens = [];
+  const codePlaceholders = [];
+
+  // 1. Temporarily shield fenced & inline code so $ inside code isn't treated as KaTeX
+  let shielded = rawText.replace(/```[\s\S]*?```|`[^`\n]+`/g, (m) => {
+    const idx = codePlaceholders.length;
+    codePlaceholders.push(m);
+    return `@@CODE_SHIELD_${idx}@@`;
+  });
+
+  // 2. Extract block math $$...$$ and \[...\]
+  shielded = shielded.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g, (_, a, b) => {
+    const expr = (a || b || "").trim();
+    const idx = mathTokens.length;
+    let rendered = `<pre class="math-fallback">${escapeHtml(expr)}</pre>`;
+    if (window.katex) {
+      try {
+        rendered = window.katex.renderToString(expr, { displayMode: true, throwOnError: false });
+      } catch (e) {}
+    }
+    mathTokens.push(rendered);
+    return `@@MATH_TOKEN_${idx}@@`;
+  });
+
+  // 3. Extract inline math $...$ and \(...\)
+  shielded = shielded.replace(/\$([^\n$]+?)\$|\\\(([^\n]+?)\\\)/g, (full, a, b) => {
+    const expr = (a || b || "").trim();
+    if (!expr) return full;
+    const idx = mathTokens.length;
+    let rendered = escapeHtml(expr);
+    if (window.katex) {
+      try {
+        rendered = window.katex.renderToString(expr, { displayMode: false, throwOnError: false });
+      } catch (e) {}
+    }
+    mathTokens.push(rendered);
+    return `@@MATH_TOKEN_${idx}@@`;
+  });
+
+  // 4. Restore shielded code blocks
+  shielded = shielded.replace(/@@CODE_SHIELD_(\d+)@@/g, (_, idx) => codePlaceholders[Number(idx)] || "");
+  return { text: shielded, mathTokens };
+}
+
+function formatMarkdown(rawText) {
+  if (!rawText) return "";
+  ensureMarkedConfigured();
+
+  const balanced = balanceIncompleteFences(rawText);
+  const { text, mathTokens } = renderMathPlaceholders(balanced);
+
+  let html = "";
+  if (window.marked) {
+    html = window.marked.parse(text);
+  } else {
+    html = `<p>${escapeHtml(text).replace(/\n/g, "<br/>")}</p>`;
+  }
+
+  // Restore KaTeX HTML
+  html = html.replace(/@@MATH_TOKEN_(\d+)@@/g, (_, idx) => mathTokens[Number(idx)] || "");
+
+  // Strict XSS Sanitization via DOMPurify
+  if (window.DOMPurify) {
+    html = window.DOMPurify.sanitize(html, {
+      ADD_TAGS: [
+        "math", "semantics", "mrow", "mi", "mo", "mn", "msup", "msub", "msubsup",
+        "mfrac", "msqrt", "mroot", "mtext", "mspace", "mtable", "mtr", "mtd", "annotation",
+      ],
+      ADD_ATTR: ["target", "rel", "aria-hidden", "encoding", "xmlns", "style", "class", "type", "checked", "disabled"],
     });
   }
-};
+  return html;
+}
 
-// Copy Full Message Handler
+// Event delegation for Copy Code buttons inside rendered code blocks
+if (conversationStream) {
+  conversationStream.addEventListener("click", (e) => {
+    const copyCodeBtn = e.target.closest(".copy-code-btn");
+    if (!copyCodeBtn) return;
+    const pre = copyCodeBtn.closest(".code-block-container")?.querySelector("pre code");
+    if (!pre) return;
+    navigator.clipboard.writeText(pre.innerText).then(() => {
+      const span = copyCodeBtn.querySelector("span");
+      const origHtml = copyCodeBtn.innerHTML;
+      copyCodeBtn.innerHTML = `${LUCIDE_ICONS.check}<span>Copied</span>`;
+      copyCodeBtn.classList.add("copied-state");
+      setTimeout(() => {
+        copyCodeBtn.innerHTML = origHtml;
+        copyCodeBtn.classList.remove("copied-state");
+      }, 1800);
+    });
+  });
+}
+
+// Copy Full Message Handler with Check icon + "Copied" tooltip
 window.copyFullMessage = function (btn, text) {
   navigator.clipboard.writeText(text).then(() => {
-    const span = btn.querySelector("span");
-    const original = span.textContent;
-    span.textContent = "Copied!";
+    const origHtml = btn.innerHTML;
+    btn.innerHTML = `${LUCIDE_ICONS.check}<span class="copy-tooltip">Copied</span>`;
+    btn.classList.add("copied-state");
     setTimeout(() => {
-      span.textContent = original;
-    }, 2000);
+      btn.innerHTML = origHtml;
+      btn.classList.remove("copied-state");
+    }, 1800);
   });
 };
 
@@ -261,7 +411,6 @@ window.submitFeedback = async function (msgId, type, btnElement) {
       });
       btnElement.classList.add(type === "positive" ? "active-positive" : "active-negative");
 
-      // Record in local state
       const chat = getCurrentChat();
       if (chat) {
         const msg = chat.messages.find((m) => m.id === msgId);
@@ -274,24 +423,44 @@ window.submitFeedback = async function (msgId, type, btnElement) {
   }
 };
 
+// Regenerate response from original user prompt
+window.regenerateResponse = async function (assistantMsgId) {
+  if (isGenerating) return;
+  const chat = getCurrentChat();
+  if (!chat) return;
+  const idx = chat.messages.findIndex((m) => m.id === assistantMsgId);
+  if (idx <= 0) return;
+
+  let userPrompt = null;
+  for (let i = idx - 1; i >= 0; i--) {
+    if (chat.messages[i].role === "user") {
+      userPrompt = chat.messages[i].content;
+      chat.messages = chat.messages.slice(0, i);
+      break;
+    }
+  }
+  if (!userPrompt) return;
+  saveStorage();
+  renderCurrentChat();
+  await sendMessageText(userPrompt);
+};
+
 // Append Message to DOM
 function appendMessageToDOM(role, content, animate = true, msgId = null, feedback = null, provider = null, model = null) {
+  document.body.classList.add("has-active-chat");
   welcomeContainer.style.display = "none";
   conversationStream.style.display = "flex";
 
   const row = document.createElement("div");
   row.className = `msg-row ${role}`;
   const effectiveId = msgId || "msg_" + Math.random().toString(36).substr(2, 9);
+  row.dataset.messageId = effectiveId;
 
-  // Avatar for assistant
   if (role === "assistant") {
     const avatar = document.createElement("div");
     avatar.className = "msg-avatar";
-    avatar.innerHTML = `
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-        <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2M7.5 13A2.5 2.5 0 0 0 5 15.5 2.5 2.5 0 0 0 7.5 18a2.5 2.5 0 0 0 2.5-2.5A2.5 2.5 0 0 0 7.5 13m9 0a2.5 2.5 0 0 0-2.5 2.5 2.5 2.5 0 0 0 2.5 2.5 2.5 2.5 0 0 0 2.5-2.5 2.5 2.5 0 0 0-2.5-2.5z"/>
-      </svg>
-    `;
+    avatar.title = "Own-AI";
+    avatar.innerHTML = LUCIDE_ICONS.infinity;
     row.appendChild(avatar);
   }
 
@@ -299,57 +468,142 @@ function appendMessageToDOM(role, content, animate = true, msgId = null, feedbac
   contentWrapper.className = "msg-content-wrapper";
 
   const bubble = document.createElement("div");
-  bubble.className = "msg-bubble";
+  bubble.className = role === "user" ? "msg-bubble" : "msg-bubble markdown-body";
 
   if (role === "user") {
     bubble.textContent = content;
+    contentWrapper.appendChild(bubble);
+
+    // Subtle Copy & Edit hover actions for user messages
+    const userActions = document.createElement("div");
+    userActions.className = "user-hover-actions";
+
+    const uCopyBtn = document.createElement("button");
+    uCopyBtn.type = "button";
+    uCopyBtn.className = "action-icon-btn";
+    uCopyBtn.title = "Copy message";
+    uCopyBtn.setAttribute("aria-label", "Copy message");
+    uCopyBtn.innerHTML = LUCIDE_ICONS.copy;
+    uCopyBtn.addEventListener("click", () => window.copyFullMessage(uCopyBtn, content));
+    userActions.appendChild(uCopyBtn);
+
+    const uEditBtn = document.createElement("button");
+    uEditBtn.type = "button";
+    uEditBtn.className = "action-icon-btn";
+    uEditBtn.title = "Edit prompt";
+    uEditBtn.setAttribute("aria-label", "Edit prompt");
+    uEditBtn.innerHTML = LUCIDE_ICONS.pencil;
+    uEditBtn.addEventListener("click", () => {
+      chatTextarea.value = content;
+      chatTextarea.dispatchEvent(new Event("input"));
+      chatTextarea.focus();
+    });
+    userActions.appendChild(uEditBtn);
+
+    contentWrapper.appendChild(userActions);
   } else {
     bubble.innerHTML = formatMarkdown(content);
-  }
+    contentWrapper.appendChild(bubble);
 
-  contentWrapper.appendChild(bubble);
-
-  // Actions bar for assistant (Copy + Thumbs Up + Thumbs Down + Model Attribution)
-  if (role === "assistant") {
+    // Professional Lucide Action Bar beneath completed assistant response
     const actions = document.createElement("div");
     actions.className = "msg-actions";
 
     const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
     copyBtn.className = "action-icon-btn";
-    copyBtn.innerHTML = `
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-      </svg>
-      <span>Copy</span>
-    `;
+    copyBtn.title = "Copy response";
+    copyBtn.setAttribute("aria-label", "Copy response");
+    copyBtn.innerHTML = LUCIDE_ICONS.copy;
     copyBtn.addEventListener("click", () => window.copyFullMessage(copyBtn, content));
     actions.appendChild(copyBtn);
 
-    // Thumbs Up button
     const thumbsUpBtn = document.createElement("button");
-    thumbsUpBtn.className = `feedback-btn ${feedback === "positive" ? "active-positive" : ""}`;
-    thumbsUpBtn.innerHTML = "👍";
+    thumbsUpBtn.type = "button";
+    thumbsUpBtn.className = `action-icon-btn feedback-btn ${feedback === "positive" ? "active-positive" : ""}`;
     thumbsUpBtn.title = "Good response";
+    thumbsUpBtn.setAttribute("aria-label", "Good response");
+    thumbsUpBtn.innerHTML = LUCIDE_ICONS.thumbsUp;
     thumbsUpBtn.addEventListener("click", () => window.submitFeedback(effectiveId, "positive", thumbsUpBtn));
     actions.appendChild(thumbsUpBtn);
 
-    // Thumbs Down button
     const thumbsDownBtn = document.createElement("button");
-    thumbsDownBtn.className = `feedback-btn ${feedback === "negative" ? "active-negative" : ""}`;
-    thumbsDownBtn.innerHTML = "👎";
-    thumbsDownBtn.title = "Poor response";
+    thumbsDownBtn.type = "button";
+    thumbsDownBtn.className = `action-icon-btn feedback-btn ${feedback === "negative" ? "active-negative" : ""}`;
+    thumbsDownBtn.title = "Bad response";
+    thumbsDownBtn.setAttribute("aria-label", "Bad response");
+    thumbsDownBtn.innerHTML = LUCIDE_ICONS.thumbsDown;
     thumbsDownBtn.addEventListener("click", () => window.submitFeedback(effectiveId, "negative", thumbsDownBtn));
     actions.appendChild(thumbsDownBtn);
 
-    // Model Attribution Badge
+    const regenBtn = document.createElement("button");
+    regenBtn.type = "button";
+    regenBtn.className = "action-icon-btn";
+    regenBtn.title = "Regenerate response";
+    regenBtn.setAttribute("aria-label", "Regenerate response");
+    regenBtn.innerHTML = LUCIDE_ICONS.refresh;
+    regenBtn.addEventListener("click", () => window.regenerateResponse(effectiveId));
+    actions.appendChild(regenBtn);
+
+    if ("speechSynthesis" in window) {
+      const speakBtn = document.createElement("button");
+      speakBtn.type = "button";
+      speakBtn.className = "action-icon-btn";
+      speakBtn.title = "Read aloud";
+      speakBtn.setAttribute("aria-label", "Read aloud");
+      speakBtn.innerHTML = LUCIDE_ICONS.volume2;
+      speakBtn.addEventListener("click", () => {
+        if (window.speechSynthesis.speaking) {
+          window.speechSynthesis.cancel();
+          return;
+        }
+        const utter = new SpeechSynthesisUtterance(content);
+        window.speechSynthesis.speak(utter);
+      });
+      actions.appendChild(speakBtn);
+    }
+
+    const moreBtn = document.createElement("button");
+    moreBtn.type = "button";
+    moreBtn.className = "action-icon-btn";
+    moreBtn.title = "More actions";
+    moreBtn.setAttribute("aria-label", "More actions");
+    moreBtn.innerHTML = LUCIDE_ICONS.ellipsis;
+    moreBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const existing = actions.querySelector(".more-actions-menu");
+      if (existing) {
+        existing.remove();
+        return;
+      }
+      const menu = document.createElement("div");
+      menu.className = "more-actions-menu";
+      const copyMd = document.createElement("button");
+      copyMd.type = "button";
+      copyMd.className = "more-menu-item";
+      copyMd.textContent = "Copy as Markdown";
+      copyMd.addEventListener("click", () => {
+        window.copyFullMessage(copyBtn, content);
+        menu.remove();
+      });
+      menu.appendChild(copyMd);
+      actions.appendChild(menu);
+      const closeMenu = () => {
+        menu.remove();
+        document.removeEventListener("click", closeMenu);
+      };
+      setTimeout(() => document.addEventListener("click", closeMenu), 0);
+    });
+    actions.appendChild(moreBtn);
+
+    // Subtle secondary model source attribution (actual backend metadata)
     const effectiveProvider = provider || "local";
-    const badge = document.createElement("span");
-    badge.className = `model-attribution-badge ${effectiveProvider === "gemini" ? "provider-gemini" : "provider-local"}`;
     const providerName = effectiveProvider === "gemini" ? "Gemini" : "Ollama";
-    const modelTag = model ? ` (${escapeHtml(model)})` : "";
-    badge.innerHTML = `Answered by: <strong>${providerName}</strong>${modelTag}`;
-    actions.appendChild(badge);
+    const modelLabel = model ? ` · ${escapeHtml(model)}` : "";
+    const metaSpan = document.createElement("span");
+    metaSpan.className = "model-attribution-text";
+    metaSpan.innerHTML = `Answered by ${providerName}${modelLabel}`;
+    actions.appendChild(metaSpan);
 
     contentWrapper.appendChild(actions);
   }
@@ -357,9 +611,10 @@ function appendMessageToDOM(role, content, animate = true, msgId = null, feedbac
   row.appendChild(contentWrapper);
   conversationStream.appendChild(row);
 
-  if (animate) {
+  if (animate && isUserNearBottom) {
     scrollToBottom();
   }
+  updateScrollButtonVisibility();
 }
 
 // Loading Indicator
@@ -370,11 +625,7 @@ function showThinking() {
 
   const avatar = document.createElement("div");
   avatar.className = "msg-avatar";
-  avatar.innerHTML = `
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-      <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2M7.5 13A2.5 2.5 0 0 0 5 15.5 2.5 2.5 0 0 0 7.5 18a2.5 2.5 0 0 0 2.5-2.5A2.5 2.5 0 0 0 7.5 13m9 0a2.5 2.5 0 0 0-2.5 2.5 2.5 2.5 0 0 0 2.5 2.5 2.5 2.5 0 0 0 2.5-2.5 2.5 2.5 0 0 0-2.5-2.5z"/>
-    </svg>
-  `;
+  avatar.innerHTML = LUCIDE_ICONS.infinity;
 
   const contentWrapper = document.createElement("div");
   contentWrapper.className = "msg-content-wrapper";
@@ -388,7 +639,9 @@ function showThinking() {
   row.appendChild(contentWrapper);
   conversationStream.appendChild(row);
 
-  scrollToBottom();
+  if (isUserNearBottom) {
+    scrollToBottom();
+  }
 }
 
 function removeThinking() {
@@ -396,8 +649,30 @@ function removeThinking() {
   if (row) row.remove();
 }
 
-function scrollToBottom() {
-  messagesViewport.scrollTop = messagesViewport.scrollHeight;
+function scrollToBottom(force = false) {
+  if (!messagesViewport) return;
+  if (force || isUserNearBottom) {
+    messagesViewport.scrollTop = messagesViewport.scrollHeight;
+  }
+}
+
+function updateScrollButtonVisibility() {
+  if (!messagesViewport || !scrollToBottomBtn) return;
+  const distFromBottom = messagesViewport.scrollHeight - messagesViewport.scrollTop - messagesViewport.clientHeight;
+  isUserNearBottom = distFromBottom < 80;
+  const hasChat = document.body.classList.contains("has-active-chat");
+  scrollToBottomBtn.style.display = hasChat && !isUserNearBottom ? "flex" : "none";
+}
+
+if (messagesViewport) {
+  messagesViewport.addEventListener("scroll", updateScrollButtonVisibility);
+}
+if (scrollToBottomBtn) {
+  scrollToBottomBtn.addEventListener("click", () => {
+    isUserNearBottom = true;
+    scrollToBottom(true);
+    updateScrollButtonVisibility();
+  });
 }
 
 // Error & Info Toast Handling
@@ -429,16 +704,22 @@ function hideErrorToast() {
   errorToast.style.display = "none";
 }
 
-// Send Message
+// Send Message (supports Stop Generation & Regenerate)
 async function handleSendMessage() {
   const text = chatTextarea.value.trim();
   if (!text || isGenerating) return;
-
-  hideErrorToast();
-  isGenerating = true;
-  sendButton.disabled = true;
   chatTextarea.value = "";
   chatTextarea.style.height = "auto";
+  await sendMessageText(text);
+}
+
+async function sendMessageText(text) {
+  if (!text || isGenerating) return;
+
+  hideErrorToast();
+  activeAbortController = new AbortController();
+  setGeneratingState(true);
+  isUserNearBottom = true;
 
   let chat = getCurrentChat();
   if (!chat) {
@@ -467,6 +748,7 @@ async function handleSendMessage() {
         const evalRes = await fetch("/router/evaluate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: activeAbortController.signal,
           body: JSON.stringify({
             prompt: text,
             mode: currentMode,
@@ -481,6 +763,7 @@ async function handleSendMessage() {
             const localRes = await fetch(`${LOCAL_COMPANION_URL}/local/chat`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
+              signal: activeAbortController.signal,
               body: JSON.stringify({
                 model: decision.selected_model || localCompanionModel,
                 messages: chat.messages.map((m) => ({ role: m.role, content: m.content })),
@@ -500,7 +783,6 @@ async function handleSendMessage() {
               });
               appendMessageToDOM("assistant", localData.response, true, asstMsgId, null, "local", respModel);
               saveStorage();
-              // Mirror sanitized local chat turn to backend SQLite/GCS pipeline (non-blocking)
               fetch("/chat/record-local", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -518,6 +800,7 @@ async function handleSendMessage() {
           }
         }
       } catch (localErr) {
+        if (localErr.name === "AbortError") throw localErr;
         if (currentMode === "auto") {
           effectiveMode = "online";
         }
@@ -527,6 +810,7 @@ async function handleSendMessage() {
     const response = await fetch("/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: activeAbortController.signal,
       body: JSON.stringify({
         conversation_id: currentChatId,
         messages: chat.messages.map((m) => ({ role: m.role, content: m.content })),
@@ -544,7 +828,7 @@ async function handleSendMessage() {
         errDetail = errJson.detail || errDetail;
       } catch (e) {}
       if (errDetail.toLowerCase().includes("ollama is not running")) {
-        errDetail = "Local Ollama is not running. Run 'ollama serve' in your terminal or switch to '☁️ Online' mode.";
+        errDetail = "Local Ollama is not running. Start your Local Runtime or switch to Online mode.";
       }
       showErrorToast(errDetail);
       chat.messages.pop();
@@ -574,14 +858,26 @@ async function handleSendMessage() {
     }
   } catch (err) {
     removeThinking();
-    showErrorToast(`Connection failed: ${err.message}`);
-    chat.messages.pop();
-    saveStorage();
+    if (err.name === "AbortError") {
+      showInfoToast("Generation stopped.", "⏹️");
+    } else {
+      showErrorToast(`Connection failed: ${err.message}`);
+      chat.messages.pop();
+      saveStorage();
+    }
   } finally {
-    isGenerating = false;
-    sendButton.disabled = chatTextarea.value.trim().length === 0;
+    activeAbortController = null;
+    setGeneratingState(false);
     chatTextarea.focus();
   }
+}
+
+if (stopButton) {
+  stopButton.addEventListener("click", () => {
+    if (activeAbortController) {
+      activeAbortController.abort();
+    }
+  });
 }
 
 // System Health and Models Polling
