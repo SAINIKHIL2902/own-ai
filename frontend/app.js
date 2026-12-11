@@ -2483,15 +2483,38 @@ async function initAuthFlow() {
     const cfgRes = await fetch("/api/auth/config");
     if (cfgRes.ok) {
       const cfg = await cfgRes.json();
-      if (cfg.google_enabled && cfg.google_client_id && window.google?.accounts?.id) {
-        window.google.accounts.id.initialize({
-          client_id: cfg.google_client_id,
-          callback: handleGoogleCredentialResponse,
-        });
-        const wrap = document.getElementById("google-gsi-btn-wrap");
-        if (wrap) {
-          window.google.accounts.id.renderButton(wrap, { theme: "outline", size: "large", width: 320 });
-          if (googleFallbackBtn) googleFallbackBtn.style.display = "none";
+      if (cfg.google_enabled && cfg.google_client_id) {
+        const initGsi = () => {
+          if (!window.google?.accounts?.id) return false;
+          window.google.accounts.id.initialize({
+            client_id: cfg.google_client_id,
+            callback: handleGoogleCredentialResponse,
+          });
+          const wrap = document.getElementById("google-gsi-btn-wrap");
+          if (wrap) {
+            wrap.innerHTML = "";
+            window.google.accounts.id.renderButton(wrap, { theme: "outline", size: "large", width: 320 });
+            if (googleFallbackBtn) googleFallbackBtn.style.display = "none";
+          }
+          return true;
+        };
+
+        if (!initGsi()) {
+          if (googleFallbackBtn) {
+            googleFallbackBtn.addEventListener("click", () => {
+              if (!initGsi() && errEl) {
+                errEl.textContent = "Google Sign-In is still loading or blocked by browser/network. Please refresh or sign in with email below.";
+                errEl.style.display = "block";
+              }
+            });
+          }
+          let attempts = 0;
+          const gsiTimer = setInterval(() => {
+            attempts += 1;
+            if (initGsi() || attempts >= 100) {
+              clearInterval(gsiTimer);
+            }
+          }, 100);
         }
       } else if (googleFallbackBtn) {
         googleFallbackBtn.addEventListener("click", () => {
