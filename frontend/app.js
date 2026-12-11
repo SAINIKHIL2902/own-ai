@@ -2505,8 +2505,52 @@ async function initAuthFlow() {
   } catch (e) {}
 }
 
+function initLandingScrollAnimations() {
+  const scrollContainer = document.getElementById("auth-home-screen");
+  const exploreCue = document.getElementById("scroll-explore-cue");
+  const backTopBtn = document.getElementById("landing-back-top-btn");
+
+  if (exploreCue && scrollContainer) {
+    exploreCue.addEventListener("click", (e) => {
+      e.preventDefault();
+      const target = document.getElementById("how-it-works");
+      if (target) target.scrollIntoView({ behavior: "smooth" });
+    });
+  }
+
+  if (backTopBtn && scrollContainer) {
+    backTopBtn.addEventListener("click", () => {
+      scrollContainer.scrollTo({ top: 0, behavior: "smooth" });
+      const emailInput = document.getElementById("auth-email-input");
+      if (emailInput) emailInput.focus({ preventScroll: true });
+    });
+  }
+
+  const items = document.querySelectorAll(".reveal-item");
+  if (!items.length) return;
+
+  if (!("IntersectionObserver" in window)) {
+    items.forEach((el) => el.classList.add("is-visible"));
+    return;
+  }
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+        }
+      });
+    },
+    { root: scrollContainer, threshold: 0.14 }
+  );
+
+  items.forEach((el) => observer.observe(el));
+}
+
 // Init
 initThemeToggle();
+initLandingScrollAnimations();
 initAuthFlow();
 initStorage();
 initModeSelectorListeners();

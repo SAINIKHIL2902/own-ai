@@ -74,6 +74,91 @@
         </form>
       </div>
     </div>
+
+    <a href="#how-it-works" class="scroll-explore-cue" id="scroll-explore-cue">
+      <span>Scroll to see how Own-AI works</span>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <polyline points="19 12 12 19 5 12"></polyline>
+      </svg>
+    </a>
+
+    <!-- Scroll-Animated "How Own-AI Works" Sections -->
+    <div class="landing-sections" id="how-it-works">
+      <div class="landing-section-header reveal-item reveal-slide-up">
+        <span class="landing-eyebrow">ARCHITECTURE</span>
+        <h2>How Your Personal AI Ecosystem Works</h2>
+        <p>Every layer — from your laptop runtime to your private GCS vault — works together as one unified system.</p>
+      </div>
+
+      <!-- Step 1: Hybrid Routing -->
+      <div class="landing-feature-row">
+        <div class="landing-feature-copy reveal-item reveal-slide-left">
+          <div class="step-badge">01 · HYBRID ROUTING</div>
+          <h3>Local Laptop Ollama First, Cloud Gemini When Needed</h3>
+          <p>
+            The Own-AI Companion runs Ollama directly on your laptop (<code>127.0.0.1:11435</code>). Every prompt is scored for capability: private or fast queries execute locally with zero cloud cost, while complex reasoning seamlessly routes to Gemini.
+          </p>
+        </div>
+        <div class="landing-feature-visual reveal-item reveal-slide-right">
+          <div class="visual-flow-card">
+            <div class="flow-node">Prompt → Capability Router</div>
+            <div class="flow-branch">
+              <span class="flow-pill">Laptop Ollama (11434)</span>
+              <span class="flow-pill">Gemini Cloud Fallback</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2: GCS Skills & Privacy Vault -->
+      <div class="landing-feature-row reverse">
+        <div class="landing-feature-copy reveal-item reveal-slide-right">
+          <div class="step-badge">02 · GCS KNOWLEDGE &amp; PRIVACY</div>
+          <h3>Your Skills, Profile &amp; Memories in Your Private GCS Vault</h3>
+          <p>
+            Your Gmail or email login creates a dedicated <code>profile_id</code> in Google Cloud Storage alongside your technical skills, behavior preferences, and sanitized chat turns — keeping API keys and secrets redacted before cloud sync.
+          </p>
+        </div>
+        <div class="landing-feature-visual reveal-item reveal-slide-left">
+          <div class="visual-flow-card">
+            <div class="flow-node">Privacy Sanitizer → GCS Bucket</div>
+            <div class="flow-branch">
+              <span class="flow-pill">users/&lt;profile_id&gt;.json</span>
+              <span class="flow-pill">profiles/&lt;user&gt;_skills.json</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3: Self-Training & 2-Slot Rollback -->
+      <div class="landing-feature-row">
+        <div class="landing-feature-copy reveal-item reveal-slide-left">
+          <div class="step-badge">03 · CONTINUOUS TRAINING &amp; ROLLBACK</div>
+          <h3>Train New Models &amp; Roll Back Anytime in One Click</h3>
+          <p>
+            Click <strong>Train New Model</strong> to fine-tune using your GCS skills and sanitized history. Cloud Artifacts automatically rotates your current model to <code>old/</code> and promotes the new version to <code>new/</code>, letting you roll back safely anytime.
+          </p>
+        </div>
+        <div class="landing-feature-visual reveal-item reveal-slide-right">
+          <div class="visual-flow-card">
+            <div class="flow-node">Artifact Rotation (GCS)</div>
+            <div class="flow-branch">
+              <span class="flow-pill">new/ → Active Model</span>
+              <span class="flow-pill">old/ → Instant Rollback</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom CTA -->
+      <div class="landing-cta-banner reveal-item reveal-slide-up">
+        <h3>Ready to build your personal AI workspace?</h3>
+        <button type="button" class="auth-submit-btn landing-back-top-btn" id="landing-back-top-btn">
+          Sign In / Get Started ↑
+        </button>
+      </div>
+    </div>
   </section>
 
   <div class="chatgpt-layout" id="app-layout">
