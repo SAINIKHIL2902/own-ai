@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     CLOUD_TRAIN_INTERVAL_DAYS: int = 60
     CLOUD_SYNC_USER_ID: str = "local_user"
 
+    # Authentication & Google OAuth (Gmail Sign-In)
+    GOOGLE_CLIENT_ID: str | None = None
+    AUTH_SECRET_KEY: str = "own-ai-dev-secret-change-in-prod"
+
     # Load from .env file if present
     model_config = SettingsConfigDict(
         env_file=PROJECT_ROOT / ".env",

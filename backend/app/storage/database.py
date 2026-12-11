@@ -164,6 +164,23 @@ CREATE TABLE IF NOT EXISTS training_consent (
     updated_at TEXT NOT NULL
 );
 
+-- =============================================================================
+-- USER AUTHENTICATION & SUBSCRIPTION TABLE
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS users (
+    profile_id TEXT PRIMARY KEY,
+    email TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    avatar_url TEXT,
+    auth_provider TEXT NOT NULL DEFAULT 'email',
+    password_hash TEXT,
+    subscription_plan TEXT NOT NULL DEFAULT 'free',
+    subscription_status TEXT NOT NULL DEFAULT 'active',
+    subscription_json TEXT,
+    created_at TEXT NOT NULL,
+    last_login_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS model_registry (
     run_id TEXT PRIMARY KEY,
     base_model TEXT NOT NULL,

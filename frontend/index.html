@@ -6,9 +6,76 @@
   <title>Own-AI — Personal AI Workspace</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 32'%3E%3Cpath d='M18,7 C9,7 4,11 4,16 C4,21 9,25 18,25 C26,25 30,19 32,16 C34,13 38,7 46,7 C55,7 60,11 60,16 C60,21 55,25 46,25 C38,25 34,19 32,16 C30,13 26,7 18,7 Z' fill='none' stroke='%23e5e9f0' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/vendor/katex.min.css">
-  <link rel="stylesheet" href="/static/style.css?v=20261210">
+  <link rel="stylesheet" href="/static/style.css?v=20261211">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
+  <!-- 4K Animated Home & Authentication Screen -->
+  <section class="auth-home-screen" id="auth-home-screen" style="display: none;" aria-label="Own-AI Login and Sign Up">
+    <canvas id="auth-system-canvas" class="auth-system-canvas" aria-hidden="true"></canvas>
+    <div class="auth-home-overlay">
+      <div class="auth-hero-panel">
+        <div class="auth-brand-pill">
+          <svg viewBox="0 0 120 60" width="26" height="14" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M34,14 C19,14 10,22 10,30 C10,38 19,46 34,46 C48,46 56,34 60,30 C64,26 72,14 86,14 C101,14 110,22 110,30 C110,38 101,46 86,46 C72,46 64,34 60,30 C56,26 48,14 34,14 Z"/>
+          </svg>
+          <span>Own-AI Personal Ecosystem</span>
+        </div>
+        <h1 class="auth-hero-title">Build Your Own AI System &amp; Surroundings</h1>
+        <p class="auth-hero-subtitle">
+          Your private local Ollama runtime, Google Cloud Storage memory &amp; skills vault, and hybrid Gemini intelligence — unified under your personal profile.
+        </p>
+        <div class="auth-feature-chips">
+          <span>Local Laptop LLM</span>
+          <span>GCS Cloud Profile</span>
+          <span>Zero-Leak Privacy</span>
+          <span>2-Slot Model Rollback</span>
+        </div>
+      </div>
+
+      <div class="auth-card">
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="auth-tab active" id="auth-tab-login" data-auth-mode="login">Sign In</button>
+          <button type="button" class="auth-tab" id="auth-tab-signup" data-auth-mode="signup">Sign Up</button>
+        </div>
+
+        <h2 class="auth-card-title" id="auth-card-title">Welcome back</h2>
+        <p class="auth-card-desc" id="auth-card-desc">Sign in with Google or your email to access your workspace.</p>
+
+        <!-- Google Sign-In Container -->
+        <div id="google-gsi-btn-wrap" class="google-gsi-wrap"></div>
+        <button type="button" class="google-fallback-btn" id="google-fallback-btn">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+            <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.09.73-2.48 1.16-4.22 1.16-3.24 0-5.99-2.19-6.97-5.13H1.03v3.14C3.05 21.18 7.21 24 12 24Z"/>
+            <path fill="#FBBC05" d="M5.03 14.02c-.25-.73-.39-1.52-.39-2.32s.14-1.59.39-2.32V6.24H1.03C.37 7.56 0 9.04 0 11.7s.37 4.14 1.03 5.46l4-3.14Z"/>
+            <path fill="#EA4335" d="M12 4.75c1.8 0 3.41.62 4.68 1.83l3.51-3.51C18.07 1.19 15.3 0 12 0 7.21 0 3.05 2.82 1.03 6.24l4 3.14C6.01 6.94 8.76 4.75 12 4.75Z"/>
+          </svg>
+          <span>Continue with Google (Gmail)</span>
+        </button>
+
+        <div class="auth-divider"><span>or continue with email</span></div>
+
+        <form id="auth-form" class="auth-form">
+          <div class="auth-field" id="auth-name-field" style="display: none;">
+            <label for="auth-name-input">Full Name</label>
+            <input type="text" id="auth-name-input" placeholder="Nikhil" autocomplete="name" />
+          </div>
+          <div class="auth-field">
+            <label for="auth-email-input">Email Address</label>
+            <input type="email" id="auth-email-input" placeholder="you@gmail.com" required autocomplete="email" />
+          </div>
+          <div class="auth-field">
+            <label for="auth-password-input">Password</label>
+            <input type="password" id="auth-password-input" placeholder="Minimum 6 characters" required minlength="6" autocomplete="current-password" />
+          </div>
+          <div class="auth-error-msg" id="auth-error-msg" style="display: none;"></div>
+          <button type="submit" class="auth-submit-btn" id="auth-submit-btn">Sign In</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
   <div class="chatgpt-layout" id="app-layout">
     <!-- Left Sidebar -->
     <aside class="sidebar" id="sidebar">
@@ -392,12 +459,17 @@
             <div id="modal-confusion-triggers" class="profile-chips-grid">Loading...</div>
           </div>
           <div class="profile-section">
+            <h3>Account &amp; Subscription (GCS)</h3>
+            <div id="modal-account-info" class="profile-list">Loading...</div>
+          </div>
+          <div class="profile-section">
             <h3>Interaction Statistics</h3>
             <div id="modal-stats" class="profile-stats-grid">Loading...</div>
           </div>
         </div>
         <div class="modal-footer">
           <button class="export-btn" id="export-dataset-btn">Export Versioned Dataset</button>
+          <button class="sign-out-btn" id="sign-out-btn">Sign Out</button>
           <span class="export-status" id="export-status"></span>
         </div>
       </div>
@@ -564,6 +636,6 @@
   <script src="/static/vendor/purify.min.js"></script>
   <script src="/static/vendor/highlight.min.js"></script>
   <script src="/static/vendor/katex.min.js"></script>
-  <script src="/static/app.js?v=20261210"></script>
+  <script src="/static/app.js?v=20261211"></script>
 </body>
 </html>

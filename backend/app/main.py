@@ -7,7 +7,7 @@ import json
 import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -896,6 +896,80 @@ async def trigger_cloud_rollback(req: CloudRollbackRequest):
     if not res.get("success"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=res.get("message", "No rollback model available."))
     return res
+
+
+# ------------------------------------------------------------------------------
+# User Authentication & GCS Profile / Subscription Endpoints
+# ------------------------------------------------------------------------------
+class EmailSignupRequest(BaseModel):
+    email: str
+    password: str
+    name: Optional[str] = None
+
+
+class EmailLoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class GoogleAuthRequest(BaseModel):
+    credential: str
+
+
+@app.get("/api/auth/config", summary="Get Auth Configuration")
+async def get_auth_config():
+    """Returns public OAuth configuration (e.g. Google Client ID)."""
+    return {
+        "google_client_id": settings.GOOGLE_CLIENT_ID or "",
+        "google_enabled": bool(settings.GOOGLE_CLIENT_ID),
+    }
+
+
+@app.post("/api/auth/signup", summary="Sign Up with Email & Password")
+async def auth_signup(req: EmailSignupRequest):
+    from app.auth.service import auth_service
+
+    try:
+        return auth_service.signup_email(email=req.email, password=req.password, name=req.name)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@app.post("/api/auth/login", summary="Sign In with Email & Password")
+async def auth_login(req: EmailLoginRequest):
+    from app.auth.service import auth_service
+
+    try:
+        return auth_service.login_email(email=req.email, password=req.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc))
+
+
+@app.post("/api/auth/google", summary="Sign In / Sign Up with Google (Gmail)")
+async def auth_google(req: GoogleAuthRequest):
+    from app.auth.service import auth_service
+
+    try:
+        return await auth_service.login_google(credential=req.credential)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc))
+
+
+@app.get("/api/auth/me", summary="Get Current Authenticated User Profile & Subscription")
+async def auth_me(request: Request):
+    from app.auth.service import auth_service
+
+    auth_header = request.headers.get("Authorization", "")
+    if not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing bearer token.")
+    token = auth_header[7:].strip()
+    claims = auth_service.verify_session_token(token)
+    if not claims:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session.")
+    user = auth_service.get_user_by_profile_id(claims["profile_id"])
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User profile not found.")
+    return {"user": user}
 
 
 

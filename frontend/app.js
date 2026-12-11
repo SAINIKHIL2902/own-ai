@@ -1039,6 +1039,21 @@ async function openProfileModal() {
   profileModal.style.display = "flex";
   exportStatus.textContent = "";
 
+  const accountInfoEl = document.getElementById("modal-account-info");
+  if (accountInfoEl) {
+    if (currentAuthUser) {
+      const sub = currentAuthUser.subscription || {};
+      accountInfoEl.innerHTML = `
+        <div class="pref-row"><span>Profile ID</span><strong>${escapeHtml(currentAuthUser.profile_id)}</strong></div>
+        <div class="pref-row"><span>Email</span><strong>${escapeHtml(currentAuthUser.email)}</strong></div>
+        <div class="pref-row"><span>Auth Provider</span><strong>${escapeHtml((currentAuthUser.auth_provider || "email").toUpperCase())}</strong></div>
+        <div class="pref-row"><span>Subscription</span><strong>${escapeHtml((sub.plan || "free").toUpperCase())} (${escapeHtml(sub.status || "active")})</strong></div>
+      `;
+    } else {
+      accountInfoEl.innerHTML = '<div style="color: var(--text-muted); font-size: 0.85rem;">Not signed in.</div>';
+    }
+  }
+
   try {
     const res = await fetch("/profile");
     if (!res.ok) throw new Error("Failed to fetch profile");
@@ -2205,8 +2220,294 @@ function initThemeToggle() {
   }
 }
 
+// 4K High-DPI "Building Your Own System & Surroundings" Animated Background Canvas
+let authCanvasAnimId = null;
+function initAuthSystemCanvas() {
+  const canvas = document.getElementById("auth-system-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  let w = window.innerWidth;
+  let h = window.innerHeight;
+  let dpr = Math.min(Math.max(window.devicePixelRatio || 2, 3), 4);
+
+  function resize() {
+    w = window.innerWidth;
+    h = window.innerHeight;
+    dpr = Math.min(Math.max(window.devicePixelRatio || 2, 3), 4);
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  const rings = [
+    { rx: 165, ry: 68, tilt: -0.22, speed: 0.28, nodes: 3 },
+    { rx: 265, ry: 112, tilt: 0.18, speed: -0.19, nodes: 4 },
+    { rx: 375, ry: 162, tilt: -0.1, speed: 0.13, nodes: 5 },
+  ];
+
+  // Ambient surrounding constellation nodes
+  const ambientNodes = Array.from({ length: 28 }, (_, i) => ({
+    angle: (i / 28) * Math.PI * 2,
+    dist: 0.28 + ((i * 37) % 100) / 145,
+    speed: 0.03 + ((i % 5) * 0.008),
+    r: 1.6 + (i % 3) * 0.9,
+  }));
+
+  function render(now) {
+    const authScreen = document.getElementById("auth-home-screen");
+    if (!authScreen || authScreen.style.display === "none") {
+      authCanvasAnimId = null;
+      return;
+    }
+
+    const t = now * 0.001;
+    const isLight = document.body.classList.contains("theme-light");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const cx = w * 0.34;
+    const cy = h * 0.5;
+    const strokeRGB = isLight ? "71, 85, 105" : "212, 218, 228";
+    const glowRGB = isLight ? "30, 41, 59" : "255, 255, 255";
+
+    // Subtle radial system aura
+    const bgGlow = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(w, h) * 0.52);
+    bgGlow.addColorStop(0, `rgba(${glowRGB}, ${isLight ? 0.08 : 0.1})`);
+    bgGlow.addColorStop(1, `rgba(${glowRGB}, 0)`);
+    ctx.fillStyle = bgGlow;
+    ctx.fillRect(0, 0, w, h);
+
+    const activePoints = [];
+
+    // Orbiting system rings & nodes
+    rings.forEach((ring, rIdx) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(ring.tilt);
+      ctx.strokeStyle = `rgba(${strokeRGB}, ${isLight ? 0.16 : 0.14})`;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, ring.rx, ring.ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let n = 0; n < ring.nodes; n++) {
+        const a = t * ring.speed + (n * Math.PI * 2) / ring.nodes;
+        const lx = Math.cos(a) * ring.rx;
+        const ly = Math.sin(a) * ring.ry;
+        const cosT = Math.cos(ring.tilt);
+        const sinT = Math.sin(ring.tilt);
+        const gx = cx + lx * cosT - ly * sinT;
+        const gy = cy + lx * sinT + ly * cosT;
+        activePoints.push({ x: gx, y: gy, depth: Math.sin(a) });
+      }
+      ctx.restore();
+    });
+
+    // Surrounding network nodes
+    ambientNodes.forEach((node) => {
+      const a = node.angle + t * node.speed;
+      const gx = cx + Math.cos(a) * w * node.dist * 0.65;
+      const gy = cy + Math.sin(a) * h * node.dist * 0.62;
+      ctx.fillStyle = `rgba(${strokeRGB}, ${isLight ? 0.25 : 0.28})`;
+      ctx.beginPath();
+      ctx.arc(gx, gy, node.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Data links radiating from central core to orbiting system nodes
+    activePoints.forEach((pt, idx) => {
+      const pulse = 0.25 + 0.35 * Math.sin(t * 2.2 + idx);
+      ctx.strokeStyle = `rgba(${glowRGB}, ${pulse * (isLight ? 0.45 : 0.55)})`;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(pt.x, pt.y);
+      ctx.stroke();
+
+      const radius = 3.8 + pt.depth * 1.4;
+      ctx.fillStyle = `rgba(${glowRGB}, ${0.75 + pt.depth * 0.2})`;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, Math.max(2.2, radius), 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Central core nexus glow
+    const coreGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, 48);
+    coreGrad.addColorStop(0, `rgba(${glowRGB}, ${isLight ? 0.45 : 0.65})`);
+    coreGrad.addColorStop(1, `rgba(${glowRGB}, 0)`);
+    ctx.fillStyle = coreGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 48, 0, Math.PI * 2);
+    ctx.fill();
+
+    authCanvasAnimId = requestAnimationFrame(render);
+  }
+
+  if (!authCanvasAnimId) {
+    authCanvasAnimId = requestAnimationFrame(render);
+  }
+}
+
+// Authentication & GCS Profile State
+let currentAuthUser = null;
+let authMode = "login"; // "login" | "signup"
+
+function updateAuthenticatedUI(user) {
+  currentAuthUser = user;
+  const authScreen = document.getElementById("auth-home-screen");
+  if (user) {
+    if (authScreen) authScreen.style.display = "none";
+    if (topProfileBtn) {
+      const initial = (user.name || user.email || "U").trim().charAt(0).toUpperCase();
+      topProfileBtn.textContent = initial;
+      topProfileBtn.title = `${user.name} (${user.profile_id}) · ${(user.subscription?.plan || "free").toUpperCase()}`;
+    }
+  } else {
+    if (authScreen) {
+      authScreen.style.display = "flex";
+      initAuthSystemCanvas();
+    }
+  }
+}
+
+async function handleGoogleCredentialResponse(response) {
+  const errEl = document.getElementById("auth-error-msg");
+  try {
+    const res = await fetch("/api/auth/google", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ credential: response.credential }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Google sign-in failed");
+    localStorage.setItem("own_ai_auth_token", data.token);
+    updateAuthenticatedUI(data.user);
+    showInfoToast(`Signed in as ${data.user.email} (${data.user.profile_id})`, "✅");
+  } catch (err) {
+    if (errEl) {
+      errEl.textContent = err.message;
+      errEl.style.display = "block";
+    }
+  }
+}
+
+async function initAuthFlow() {
+  const tabLogin = document.getElementById("auth-tab-login");
+  const tabSignup = document.getElementById("auth-tab-signup");
+  const nameField = document.getElementById("auth-name-field");
+  const cardTitle = document.getElementById("auth-card-title");
+  const cardDesc = document.getElementById("auth-card-desc");
+  const submitBtn = document.getElementById("auth-submit-btn");
+  const authForm = document.getElementById("auth-form");
+  const errEl = document.getElementById("auth-error-msg");
+  const googleFallbackBtn = document.getElementById("google-fallback-btn");
+  const signOutBtn = document.getElementById("sign-out-btn");
+
+  function setAuthTab(mode) {
+    authMode = mode;
+    if (tabLogin) tabLogin.classList.toggle("active", mode === "login");
+    if (tabSignup) tabSignup.classList.toggle("active", mode === "signup");
+    if (nameField) nameField.style.display = mode === "signup" ? "flex" : "none";
+    if (cardTitle) cardTitle.textContent = mode === "signup" ? "Create your account" : "Welcome back";
+    if (cardDesc) cardDesc.textContent = mode === "signup"
+      ? "Create your personal profile ID and GCS workspace."
+      : "Sign in with Google or your email to access your workspace.";
+    if (submitBtn) submitBtn.textContent = mode === "signup" ? "Create Account" : "Sign In";
+    if (errEl) errEl.style.display = "none";
+  }
+
+  if (tabLogin) tabLogin.addEventListener("click", () => setAuthTab("login"));
+  if (tabSignup) tabSignup.addEventListener("click", () => setAuthTab("signup"));
+
+  if (authForm) {
+    authForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (errEl) errEl.style.display = "none";
+      const email = document.getElementById("auth-email-input").value.trim();
+      const password = document.getElementById("auth-password-input").value;
+      const name = document.getElementById("auth-name-input").value.trim();
+
+      try {
+        const endpoint = authMode === "signup" ? "/api/auth/signup" : "/api/auth/login";
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(authMode === "signup" ? { email, password, name } : { email, password }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Authentication failed");
+        localStorage.setItem("own_ai_auth_token", data.token);
+        updateAuthenticatedUI(data.user);
+        showInfoToast(`Welcome ${data.user.name}! Profile: ${data.user.profile_id}`, "✅");
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err.message;
+          errEl.style.display = "block";
+        }
+      }
+    });
+  }
+
+  if (signOutBtn) {
+    signOutBtn.addEventListener("click", () => {
+      localStorage.removeItem("own_ai_auth_token");
+      if (profileModal) profileModal.style.display = "none";
+      updateAuthenticatedUI(null);
+    });
+  }
+
+  // Check existing session token
+  const token = localStorage.getItem("own_ai_auth_token");
+  if (token) {
+    try {
+      const meRes = await fetch("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } });
+      if (meRes.ok) {
+        const meData = await meRes.json();
+        updateAuthenticatedUI(meData.user);
+      } else {
+        localStorage.removeItem("own_ai_auth_token");
+        updateAuthenticatedUI(null);
+      }
+    } catch (e) {
+      updateAuthenticatedUI(null);
+    }
+  } else {
+    updateAuthenticatedUI(null);
+  }
+
+  // Initialize Google Identity Services if GOOGLE_CLIENT_ID is configured
+  try {
+    const cfgRes = await fetch("/api/auth/config");
+    if (cfgRes.ok) {
+      const cfg = await cfgRes.json();
+      if (cfg.google_enabled && cfg.google_client_id && window.google?.accounts?.id) {
+        window.google.accounts.id.initialize({
+          client_id: cfg.google_client_id,
+          callback: handleGoogleCredentialResponse,
+        });
+        const wrap = document.getElementById("google-gsi-btn-wrap");
+        if (wrap) {
+          window.google.accounts.id.renderButton(wrap, { theme: "outline", size: "large", width: 320 });
+          if (googleFallbackBtn) googleFallbackBtn.style.display = "none";
+        }
+      } else if (googleFallbackBtn) {
+        googleFallbackBtn.addEventListener("click", () => {
+          if (errEl) {
+            errEl.textContent = "Google OAuth Client ID is not configured yet (set GOOGLE_CLIENT_ID in .env / ConfigMap), or sign in with email below.";
+            errEl.style.display = "block";
+          }
+        });
+      }
+    }
+  } catch (e) {}
+}
+
 // Init
 initThemeToggle();
+initAuthFlow();
 initStorage();
 initModeSelectorListeners();
 initHeroInfinityCanvas();
