@@ -70,6 +70,7 @@ def test_google_gmail_oauth_login():
     mock_http.get.return_value = fake_tokeninfo
 
     with (
+        patch("app.auth.service.settings.GOOGLE_CLIENT_ID", None),
         patch("app.auth.service.httpx.AsyncClient", return_value=mock_http),
         patch("app.auth.service.auth_service.user_store.sync_user_to_gcs", return_value="gs://bucket/own-ai/users/usr_1.json") as mock_gcs,
     ):

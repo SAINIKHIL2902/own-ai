@@ -299,15 +299,43 @@ class AuthService:
         return {"token": token, "user": self._sanitize_public(user_doc, gcs_uri)}
 
     async def login_google(self, credential: str) -> Dict[str, Any]:
-        """Verifies Google Identity Services ID token via Google tokeninfo and upserts user in GCS + SQLite."""
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            res = await client.get(
-                "https://oauth2.googleapis.com/tokeninfo",
-                params={"id_token": credential},
+        """Verifies Google Identity Services ID token and upserts user in GCS + SQLite."""
+        import asyncio
+        from google.auth.transport import requests as google_requests
+        from google.oauth2 import id_token as google_id_token
+
+        info: Optional[Dict[str, Any]] = None
+        verify_err: Optional[str] = None
+
+        try:
+            audience = settings.GOOGLE_CLIENT_ID or None
+            info = await asyncio.to_thread(
+                google_id_token.verify_oauth2_token,
+                credential,
+                google_requests.Request(),
+                audience,
+                clock_skew_in_seconds=60,
             )
-            if res.status_code != 200:
-                raise ValueError("Invalid or expired Google credential.")
-            info = res.json()
+        except Exception as exc:
+            verify_err = str(exc)
+            logger.warning(f"google.oauth2.id_token verification failed ({verify_err}); trying tokeninfo fallback")
+
+        if info is None:
+            try:
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    res = await client.get(
+                        "https://oauth2.googleapis.com/tokeninfo",
+                        params={"id_token": credential},
+                    )
+                    if res.status_code != 200:
+                        logger.warning(f"Google tokeninfo rejected token (status={res.status_code}): {res.text[:200]}")
+                        raise ValueError(f"Invalid or expired Google credential ({verify_err or res.status_code}).")
+                    info = res.json()
+            except ValueError:
+                raise
+            except Exception as exc:
+                logger.warning(f"Google tokeninfo request error: {exc}")
+                raise ValueError(f"Google credential verification failed: {exc}")
 
         if settings.GOOGLE_CLIENT_ID and info.get("aud") != settings.GOOGLE_CLIENT_ID:
             raise ValueError("Google token audience mismatch.")
